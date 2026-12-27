@@ -45,6 +45,7 @@ func compareCmd() *cobra.Command {
 		format        string
 		allowlistPath string
 		timeout       int
+		verbose       bool
 	)
 
 	cmd := &cobra.Command{
@@ -53,6 +54,15 @@ func compareCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if kernelA == "" || kernelB == "" || workload == "" {
 				return fmt.Errorf("--kernel-a, --kernel-b, and --workload are required")
+			}
+
+			if verbose {
+				fmt.Fprintf(os.Stderr, "kernmirror %s\n", version)
+				fmt.Fprintf(os.Stderr, "Kernel A: %s\n", kernelA)
+				fmt.Fprintf(os.Stderr, "Kernel B: %s\n", kernelB)
+				fmt.Fprintf(os.Stderr, "Workload: %s\n", workload)
+				fmt.Fprintf(os.Stderr, "Timeout:  %ds per VM\n", timeout)
+				fmt.Fprintf(os.Stderr, "Booting VMs...\n")
 			}
 
 			r, err := compare.Run(context.Background(), compare.Options{
@@ -86,6 +96,7 @@ func compareCmd() *cobra.Command {
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json")
 	cmd.Flags().StringVar(&allowlistPath, "allowlist", "", "Path to YAML allowlist file")
 	cmd.Flags().IntVar(&timeout, "timeout", 120, "Timeout per VM in seconds")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print progress to stderr")
 
 	return cmd
 }
@@ -107,24 +118,28 @@ func doctorCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			checks := []struct {
 				name string
-				fn   func() error
+				fn   func() (*checkResult, error)
 			}{
 				{"KVM", checkKVM},
-				{"virtme-ng (vng)", checkBinary("vng", "pip install virtme-ng")},
-				{"strace", checkBinary("strace", "sudo pacman -S strace")},
+				{"QEMU", checkBinaryVersion("qemu-system-x86_64", "--version", "sudo pacman -S qemu-full")},
+				{"virtme-ng (vng)", checkBinaryVersion("vng", "--version", "pipx install virtme-ng")},
+				{"strace", checkBinaryVersion("strace", "-V", "sudo pacman -S strace")},
+				{"busybox", checkBinaryVersion("busybox", "--help", "sudo pacman -S busybox")},
 			}
 			allOK := true
 			for _, c := range checks {
-				if err := c.fn(); err != nil {
+				r, err := c.fn()
+				if err != nil {
 					fmt.Fprintf(os.Stderr, "FAIL  %s: %v\n", c.name, err)
 					allOK = false
 				} else {
 					fmt.Fprintf(os.Stderr, "OK    %s\n", c.name)
+					fmt.Fprintf(os.Stderr, "       %s\n", r.detail)
 				}
 			}
 			if !allOK {
 				exitCode = 1
-				fmt.Fprintln(os.Stderr, "\nSome prerequisites are missing.")
+				fmt.Fprintln(os.Stderr, "\nSome prerequisites are missing. Install them and try again.")
 				return nil
 			}
 			fmt.Fprintln(os.Stderr, "\nAll prerequisites satisfied. Ready to compare kernels.")
@@ -133,26 +148,46 @@ func doctorCmd() *cobra.Command {
 	}
 }
 
-func checkKVM() error {
-	info, err := os.Stat("/dev/kvm")
-	if err != nil {
-		return fmt.Errorf("/dev/kvm not found — enable KVM in BIOS and load kvm module")
-	}
-	if info.Mode()&0o006 == 0 {
-		return fmt.Errorf("/dev/kvm exists but is not user-accessible — add yourself to the kvm group: sudo usermod -aG kvm $USER")
-	}
-	return nil
+type checkResult struct {
+	detail string
 }
 
-func checkBinary(name, installHint string) func() error {
-	return func() error {
+func checkKVM() (*checkResult, error) {
+	info, err := os.Stat("/dev/kvm")
+	if err != nil {
+		return nil, fmt.Errorf("/dev/kvm not found — enable KVM in BIOS and load kvm module")
+	}
+	if info.Mode()&0o006 == 0 {
+		return nil, fmt.Errorf("/dev/kvm exists but is not user-accessible — add yourself to the kvm group: sudo usermod -aG kvm $USER")
+	}
+	return &checkResult{detail: "/dev/kvm accessible"}, nil
+}
+
+func checkBinaryVersion(name, versionFlag, installHint string) func() (*checkResult, error) {
+	return func() (*checkResult, error) {
 		path, err := exec.LookPath(name)
 		if err != nil {
-			return fmt.Errorf("not found on PATH — install with: %s", installHint)
+			return nil, fmt.Errorf("not found on PATH — install with: %s", installHint)
 		}
-		fmt.Fprintf(os.Stderr, "       found: %s\n", path)
-		return nil
+		out, _ := exec.Command(path, versionFlag).CombinedOutput()
+		ver := firstLine(string(out))
+		if ver != "" {
+			return &checkResult{detail: fmt.Sprintf("%s (%s)", path, ver)}, nil
+		}
+		return &checkResult{detail: path}, nil
 	}
+}
+
+func firstLine(s string) string {
+	for i, c := range s {
+		if c == '\n' {
+			return s[:i]
+		}
+	}
+	if len(s) > 80 {
+		return s[:80]
+	}
+	return s
 }
 
 func versionCmd() *cobra.Command {

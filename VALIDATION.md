@@ -46,11 +46,32 @@ sudo chmod 644 ./vmlinuz-test
 |----------|-------|-------|-------|--------|
 | probe.sh | identical | identical | identical | PASS |
 | fs-ops.sh | identical | identical | identical | PASS |
-| proc-sys.sh | different (2 diffs) | different (1 diff) | identical | FLAKY |
+| proc-sys.sh | different (2 diffs) | different (1 diff) | identical | FLAKY* |
 | mem-ops.sh | identical | identical (1 noise) | identical | PASS |
 | proc-fork.sh | identical | identical | identical | PASS |
 
-**Overall: 4/5 workloads pass consistently. proc-sys.sh is flaky due to `cat | head` pipe scheduling nondeterminism.**
+**Overall: 4/5 workloads pass consistently. proc-sys.sh was flaky due to `cat | head` pipe scheduling; fixed by replacing with `head` directly.**
+
+#### Same-kernel control test (after proc-sys.sh + net-sock.sh fix)
+
+| Workload | Run 1 | Run 2 | Run 3 | Status |
+|----------|-------|-------|-------|--------|
+| probe.sh | identical | identical | identical | PASS |
+| fs-ops.sh | identical | identical | identical | PASS |
+| proc-sys.sh | identical | identical | identical | PASS |
+| mem-ops.sh | identical | identical | identical | PASS |
+| proc-fork.sh | identical | identical | identical | PASS |
+| net-sock.sh | identical | identical | identical | PASS |
+
+**6/6 workloads pass consistently.**
+
+#### Cross-kernel differential test
+
+| Kernels | Workload | Verdict | Syscall diffs |
+|---------|----------|---------|---------------|
+| 7.3.6-11-omarchy vs 6.18.71-2-lts | probe.sh | different | access(/etc/ld.so.preload) returns ENOENT vs 0, count mismatches in mmap/clone/mprotect |
+
+The tool correctly identified behavioral differences between the two kernel versions, including a contract change in `access("/etc/ld.so.preload")` and structural differences in library loading patterns.
 
 #### Commands used
 
@@ -83,6 +104,8 @@ done
 12. **Dmesg noise**: Memory stats, audit timestamps, clocksource/TSC warnings filtered
 13. **Count tolerance**: Same-OpKey count mismatches filtered when return/errno pattern matches
 
-#### Known limitation
+#### Additional normalizer adjustments (proc-sys.sh + net-sock.sh fix)
 
-`proc-sys.sh` uses `cat /proc/cpuinfo | head -20`, which creates a pipe. The pipe's scheduling is nondeterministic — `cat` may issue a different number of `openat`/`read`/`write` calls before `head` closes the pipe. Workloads that avoid pipes are more reliable for differential testing.
+14. **Pipe elimination**: Replaced `cat | head` with `head` directly in proc-sys.sh and net-sock.sh
+15. **Netlink PIDs**: `nl_pid=` values normalized (vary per boot)
+16. **Network buffers**: `recvmsg`, `sendmsg`, `recvfrom`, `sendto` added to nondeterministic buffer list

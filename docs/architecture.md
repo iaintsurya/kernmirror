@@ -55,7 +55,7 @@ kernmirror is a differential testing oracle: it answers the question *"does this
 
 ### `cmd/kernmirror` — CLI entrypoint
 
-Cobra-based CLI. Three commands: `compare`, `mcp`, `version`. Parses flags, calls `compare.Run()`, renders output via `report`.
+Cobra-based CLI. Four commands: `compare`, `doctor`, `mcp`, `version`. Parses flags, calls `compare.Run()`, renders output via `report`.
 
 ### `internal/vm` — VM management
 
@@ -76,16 +76,9 @@ Wraps virtme-ng (`vng`). Boots a kernel image with a workload script under strac
 
 ### `internal/normalize` — Trace normalization
 
-The core of correctness. Transforms raw parsed events into comparable form:
+The core of correctness. Implements 20 normalization rules covering PIDs, timestamps, pointer addresses, file descriptors, nondeterministic return values, random data, time structs, resource limits, temp file paths, buffer contents, and scheduling-dependent syscalls. See [`normalization.md`](normalization.md) for the full list.
 
-| What | How | Why |
-|---|---|---|
-| PIDs | Sequential logical IDs (0, 1, 2...) | Different boots assign different PIDs |
-| Timestamps | Dropped entirely | Boot timing is nondeterministic |
-| Pointer addresses | Replaced with `<ptr>` | ASLR randomizes addresses |
-| Dmesg timestamps | Zeroed, entries sorted by message | Boot timing varies |
-
-**The same-kernel invariant**: if you normalize two traces from the *same* kernel running the *same* workload, the normalized output must be identical. If it's not, the normalizer is wrong. This is the most important test in the project.
+**The same-kernel invariant**: if you normalize two traces from the *same* kernel running the *same* workload, the normalized output must be identical. If it's not, the normalizer is wrong. This is the most important test in the project — and it passes on real hardware.
 
 ### `internal/diff` — Diff engine
 

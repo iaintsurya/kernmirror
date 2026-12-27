@@ -46,6 +46,10 @@ var nondeterministicArgsSyscalls = map[string]bool{
 	"pwrite64":  true,
 	"sysinfo":   true,
 	"getrusage": true,
+	"recvmsg":   true,
+	"recvfrom":  true,
+	"sendmsg":   true,
+	"sendto":    true,
 }
 
 // syscalls whose args contain timestamps or other per-boot varying values
@@ -79,6 +83,7 @@ var quotedStrRe = regexp.MustCompile(`"[^"]*"\.\.\.'?`)
 var bufLenRe = regexp.MustCompile(`"<buf>", \d+`)
 var rlimitRe = regexp.MustCompile(`rlim_cur=\d+, rlim_max=\d+`)
 var tvRe = regexp.MustCompile(`tv_sec=\d+, tv_usec=\d+`)
+var nlPidRe = regexp.MustCompile(`nl_pid=-?\d+`)
 var tsRe = regexp.MustCompile(`tv_sec=\d+, tv_nsec=\d+`)
 
 // dmesg patterns that contain per-boot variable data — normalize to stable form
@@ -146,6 +151,7 @@ func Normalize(events []trace.SyscallEvent) []NormalizedEvent {
 
 		// normalize large decimal addresses in return (mmap returns as decimal)
 		args = largeDec.ReplaceAllString(args, "<addr>")
+		args = nlPidRe.ReplaceAllString(args, "nl_pid=<pid>")
 
 		n := NormalizedEvent{
 			LogicalPID: lpid,

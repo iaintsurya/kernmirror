@@ -1,4 +1,4 @@
 /kernmirror
 dist/
 *.log
-vmlinuz-test
+vmlinuz-*

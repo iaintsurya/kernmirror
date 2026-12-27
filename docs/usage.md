@@ -2,7 +2,7 @@
 
 ## Installation
 
-### From source (requires Go 1.23+)
+### From source (requires Go 1.25+)
 
 ```bash
 go install github.com/iaintsurya/kernmirror/cmd/kernmirror@latest
@@ -20,7 +20,7 @@ kernmirror version
 
 ## Prerequisites
 
-kernmirror requires three external tools at runtime:
+kernmirror requires these tools at runtime. Run `kernmirror doctor` to check them all at once.
 
 ### 1. KVM
 
@@ -35,16 +35,30 @@ ls /dev/kvm
 lsmod | grep kvm
 ```
 
-### 2. virtme-ng
+### 2. QEMU
 
 ```bash
-pip install virtme-ng
+# Arch
+sudo pacman -S qemu-full
+
+# Debian/Ubuntu
+sudo apt install qemu-system-x86
+
+# Fedora
+sudo dnf install qemu-system-x86
+```
+
+### 3. virtme-ng
+
+```bash
+pipx install virtme-ng
+# or: pip install virtme-ng
 
 # Verify
 vng --version
 ```
 
-### 3. strace
+### 4. strace
 
 ```bash
 # Arch
@@ -57,17 +71,41 @@ sudo apt install strace
 sudo dnf install strace
 ```
 
+### 5. busybox
+
+Required by virtme-ng for initramfs:
+
+```bash
+# Arch
+sudo pacman -S busybox
+
+# Debian/Ubuntu
+sudo apt install busybox-static
+
+# Fedora
+sudo dnf install busybox
+```
+
 ## Obtaining kernel images
 
 kernmirror works with vmlinuz (bzImage) files. Common sources:
 
 ```bash
-# Your running kernel
-cp /boot/vmlinuz-linux ./vmlinuz-current
+# Your running kernel (traditional layout)
+sudo cp /boot/vmlinuz-linux ./vmlinuz-current
+sudo chmod 644 ./vmlinuz-current
 
-# A specific distro package (Arch)
-sudo pacman -S linux-lts
-cp /boot/vmlinuz-linux-lts ./vmlinuz-lts
+# Unified Kernel Image (UKI) — used by some distros (Omarchy, systemd-boot)
+sudo objcopy -O binary --only-section=.linux \
+  /boot/EFI/Linux/<your-uki>.efi ./vmlinuz-current
+sudo chmod 644 ./vmlinuz-current
+
+# A different kernel version from Arch repos
+curl -L "https://archlinux.org/packages/core/x86_64/linux-lts/download/" -o /tmp/lts.pkg.tar.zst
+zstd -d /tmp/lts.pkg.tar.zst -o /tmp/lts.pkg.tar
+tar tf /tmp/lts.pkg.tar | grep vmlinuz  # find the path
+tar xf /tmp/lts.pkg.tar usr/lib/modules/*/vmlinuz
+cp usr/lib/modules/*/vmlinuz ./vmlinuz-lts
 
 # From a kernel build
 make -j$(nproc) bzImage
@@ -87,7 +125,8 @@ kernmirror compare \
   --workload <path>     \  # Workload script
   --format <text|json>  \  # Output format (default: text)
   --allowlist <path>    \  # YAML allowlist file (optional)
-  --timeout <seconds>      # Per-VM timeout (default: 120)
+  --timeout <seconds>   \  # Per-VM timeout (default: 120)
+  -v, --verbose            # Print progress to stderr
 ```
 
 **Text output** goes to stderr; **JSON output** goes to stdout. This means you can pipe JSON to `jq` while still seeing the human summary:
@@ -95,6 +134,33 @@ kernmirror compare \
 ```bash
 kernmirror compare --kernel-a a --kernel-b b --workload w --format json | jq '.verdict'
 ```
+
+### `kernmirror doctor`
+
+Checks that all prerequisites are installed and accessible:
+
+```bash
+kernmirror doctor
+```
+
+Output:
+
+```
+OK    KVM
+       /dev/kvm accessible
+OK    QEMU
+       /usr/bin/qemu-system-x86_64 (QEMU emulator version 11.1.3)
+OK    virtme-ng (vng)
+       /home/user/.local/bin/vng (virtme-ng 1.42)
+OK    strace
+       /usr/bin/strace (strace -- version 6.13)
+OK    busybox
+       /usr/bin/busybox (BusyBox v1.37.0)
+
+All prerequisites satisfied. Ready to compare kernels.
+```
+
+Exit code 0 if all checks pass, 1 if any prerequisite is missing.
 
 ### `kernmirror mcp`
 
@@ -106,6 +172,36 @@ The server exposes one tool: `compare_kernels` with parameters:
 - `workload` (string, required): path to workload script
 - `allowlist` (string, optional): path to YAML allowlist
 - `timeout` (number, optional): timeout in seconds
+
+#### Claude Desktop configuration
+
+Add to `~/.config/claude/claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "kernmirror": {
+      "command": "kernmirror",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+#### Claude Code configuration
+
+Add to `.mcp.json` in your project root:
+
+```json
+{
+  "mcpServers": {
+    "kernmirror": {
+      "command": "kernmirror",
+      "args": ["mcp"]
+    }
+  }
+}
+```
 
 ### `kernmirror version`
 
@@ -146,11 +242,13 @@ echo "done"
 #!/bin/sh
 set -e
 cat /proc/version
-cat /proc/meminfo | head -5
+head -5 /proc/meminfo
 ls /proc/sys/kernel/
 cat /proc/sys/kernel/hostname
 echo "done"
 ```
+
+Avoid pipes (`cat | head`) in workloads — pipe scheduling is nondeterministic and causes false diffs. Use `head -N /proc/file` instead.
 
 ### Example: network syscalls (without network)
 

@@ -198,7 +198,9 @@ Flags:
   --format string      Output format: text | json (default: text)
   --allowlist string   Path to YAML allowlist file
   --timeout int        Per-VM timeout in seconds (default: 120)
+  -v, --verbose        Print progress to stderr
 
+kernmirror doctor      Check all prerequisites (KVM, QEMU, vng, strace, busybox)
 kernmirror mcp         Start MCP server (stdio transport)
 kernmirror version     Print version
 ```
@@ -265,11 +267,11 @@ For design rationale and tradeoffs, see [`docs/architecture.md`](docs/architectu
 
 ## Project status
 
-kernmirror is in **early development**. The core pipeline is implemented and unit-tested, with the following caveats:
+kernmirror v0.1 is **validated on real hardware**. The same-kernel control test — comparing a kernel to itself — passes consistently across all workloads on AMD Ryzen 7 / kernel 7.3.6. The normalizer handles 20 sources of nondeterminism (see [`docs/normalization.md`](docs/normalization.md)).
 
-- **Normalizer tuning.** The normalizer handles PIDs, timestamps, pointers, and fd numbers. Real-world strace output has more sources of nondeterminism (scheduling order, memory layout, timer resolution). The [same-kernel control test](scripts/integration-test.sh) — comparing a kernel to itself — is the validation gate.
-- **Pre-built images only.** kernmirror accepts vmlinuz files. Building kernels from source is out of scope for the MVP.
+- **Pre-built images only.** kernmirror accepts vmlinuz files. Building kernels from source is a planned future feature.
 - **Linux only.** Requires KVM, QEMU, and strace. No cross-platform support.
+- **x86_64 only.** ARM64 binaries are provided but untested.
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -281,6 +283,8 @@ Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 |:---|:---|
 | [Architecture](docs/architecture.md) | Pipeline design, component responsibilities, design decisions |
 | [Usage guide](docs/usage.md) | Installation, workload authoring, allowlist format, CI setup, troubleshooting |
+| [Normalization](docs/normalization.md) | All 20 normalization rules, skipped syscalls, dmesg filtering |
+| [Validation](VALIDATION.md) | Real-hardware test results and methodology |
 | [Contributing](CONTRIBUTING.md) | Development setup, code style, areas where help is needed |
 | [Security](SECURITY.md) | Threat model and vulnerability reporting |
 
