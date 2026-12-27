@@ -1,6 +1,6 @@
 module github.com/iaintsurya/kernmirror
 
-go 1.27.4
+go 1.25.0
 
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
