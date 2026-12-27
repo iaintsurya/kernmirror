@@ -281,9 +281,9 @@ func splitArgs(s string) []string {
 			inQuote = !inQuote
 		case inQuote:
 			continue
-		case s[i] == '(' || s[i] == '{':
+		case s[i] == '(' || s[i] == '{' || s[i] == '[':
 			depth++
-		case s[i] == ')' || s[i] == '}':
+		case s[i] == ')' || s[i] == '}' || s[i] == ']':
 			depth--
 		case s[i] == ',' && depth == 0:
 			parts = append(parts, s[start:i])

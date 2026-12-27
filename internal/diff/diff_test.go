@@ -1,11 +1,32 @@
 package diff
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/iaintsurya/kernmirror/internal/normalize"
 	"github.com/iaintsurya/kernmirror/internal/trace"
 )
+
+func TestSeverityJSONRoundTrip(t *testing.T) {
+	d := SyscallDiff{Severity: SeverityLow, Syscall: "mmap"}
+	data, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"severity":"low"`) {
+		t.Errorf("JSON = %s, want severity:low", data)
+	}
+
+	var got SyscallDiff
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Severity != SeverityLow {
+		t.Errorf("round-trip: Severity = %d, want SeverityLow", got.Severity)
+	}
+}
 
 func TestIdenticalTraces(t *testing.T) {
 	events := []normalize.NormalizedEvent{

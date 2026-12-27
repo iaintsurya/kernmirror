@@ -33,6 +33,15 @@ func (s Severity) MarshalJSON() ([]byte, error) {
 	}
 }
 
+func (s *Severity) UnmarshalJSON(data []byte) error {
+	if string(data) == `"high"` {
+		*s = SeverityHigh
+	} else {
+		*s = SeverityLow
+	}
+	return nil
+}
+
 type SyscallDiff struct {
 	Type     DiffType `json:"type"`
 	Severity Severity `json:"severity"`
@@ -50,8 +59,8 @@ type DmesgDiff struct {
 	Message string   `json:"message"`
 	Level   string   `json:"level"`
 	Side    string   `json:"side"`  // "a_only" or "b_only"
-	CountA  int      `json:"count_a,omitempty"`
-	CountB  int      `json:"count_b,omitempty"`
+	CountA  int      `json:"count_a"`
+	CountB  int      `json:"count_b"`
 }
 
 type DiffReport struct {

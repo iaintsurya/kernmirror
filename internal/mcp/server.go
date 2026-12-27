@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 	"time"
 
 	"github.com/iaintsurya/kernmirror/internal/compare"
@@ -18,10 +19,17 @@ type compareInput struct {
 	Timeout   float64 `json:"timeout,omitempty"`
 }
 
+func mcpVersion() string {
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return "dev"
+}
+
 func Run() error {
 	s := mcp.NewServer(&mcp.Implementation{
 		Name:    "kernmirror",
-		Version: "0.1.2",
+		Version: mcpVersion(),
 	}, nil)
 
 	mcp.AddTool(s, &mcp.Tool{

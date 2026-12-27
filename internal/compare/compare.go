@@ -73,8 +73,14 @@ func Run(ctx context.Context, opts Options) (diff.DiffReport, error) {
 	}
 
 	// parse dmesg
-	dmesgA, _ := trace.ParseDmesg(bytes.NewReader(resA.result.DmesgData))
-	dmesgB, _ := trace.ParseDmesg(bytes.NewReader(resB.result.DmesgData))
+	dmesgA, err := trace.ParseDmesg(bytes.NewReader(resA.result.DmesgData))
+	if err != nil {
+		return diff.DiffReport{}, fmt.Errorf("parse dmesg A: %w", err)
+	}
+	dmesgB, err := trace.ParseDmesg(bytes.NewReader(resB.result.DmesgData))
+	if err != nil {
+		return diff.DiffReport{}, fmt.Errorf("parse dmesg B: %w", err)
+	}
 
 	// normalize
 	normA := normalize.Normalize(eventsA)
