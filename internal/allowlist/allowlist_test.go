@@ -102,6 +102,60 @@ func TestApplyIgnoreErrnoField(t *testing.T) {
 	}
 }
 
+func TestApplyUpdatesSummary(t *testing.T) {
+	al := &Allowlist{
+		Rules: []Rule{
+			{Syscall: "uname", Action: "ignore"},
+			{Syscall: "getpid", Action: "ignore"},
+		},
+	}
+
+	report := &diff.DiffReport{
+		Verdict: "different",
+		Summary: "2 behavioral, 0 structural, 0 noise filtered, 0 dmesg",
+		SyscallDiffs: []diff.SyscallDiff{
+			{Type: diff.ContractChange, Severity: diff.SeverityHigh, Syscall: "uname"},
+			{Type: diff.ContractChange, Severity: diff.SeverityHigh, Syscall: "getpid"},
+		},
+	}
+
+	al.Apply(report)
+
+	if report.Verdict != "identical" {
+		t.Errorf("Verdict = %q, want identical", report.Verdict)
+	}
+	if report.Summary != "" {
+		t.Errorf("Summary = %q, want empty after all diffs filtered", report.Summary)
+	}
+}
+
+func TestApplyRecalcsSummaryPartial(t *testing.T) {
+	al := &Allowlist{
+		Rules: []Rule{
+			{Syscall: "uname", Action: "ignore"},
+		},
+	}
+
+	report := &diff.DiffReport{
+		Verdict: "different",
+		Summary: "2 behavioral, 0 structural, 0 noise filtered, 0 dmesg",
+		SyscallDiffs: []diff.SyscallDiff{
+			{Type: diff.ContractChange, Severity: diff.SeverityHigh, Syscall: "uname"},
+			{Type: diff.ContractChange, Severity: diff.SeverityHigh, Syscall: "openat"},
+		},
+	}
+
+	al.Apply(report)
+
+	if report.Verdict != "different" {
+		t.Errorf("Verdict = %q, want different", report.Verdict)
+	}
+	want := "1 behavioral, 0 structural, 1 noise filtered, 0 dmesg"
+	if report.Summary != want {
+		t.Errorf("Summary = %q, want %q", report.Summary, want)
+	}
+}
+
 func TestEmptyAllowlist(t *testing.T) {
 	al, err := Load("")
 	if err != nil {

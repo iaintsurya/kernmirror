@@ -108,10 +108,10 @@ func TestSeverityClassification(t *testing.T) {
 	}
 	// high severity should sort first
 	if report.SyscallDiffs[0].Severity != SeverityHigh {
-		t.Errorf("first diff severity = %q, want high (error return)", report.SyscallDiffs[0].Severity)
+		t.Errorf("first diff severity = %d, want SeverityHigh (error return)", report.SyscallDiffs[0].Severity)
 	}
 	if report.SyscallDiffs[1].Severity != SeverityLow {
-		t.Errorf("second diff severity = %q, want low (success return)", report.SyscallDiffs[1].Severity)
+		t.Errorf("second diff severity = %d, want SeverityLow (success return)", report.SyscallDiffs[1].Severity)
 	}
 }
 

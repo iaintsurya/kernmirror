@@ -17,12 +17,21 @@ const (
 	AddedOperation   DiffType = "added_operation"
 )
 
-type Severity string
+type Severity int
 
 const (
-	SeverityHigh Severity = "high"
-	SeverityLow  Severity = "low"
+	SeverityHigh Severity = iota
+	SeverityLow
 )
+
+func (s Severity) MarshalJSON() ([]byte, error) {
+	switch s {
+	case SeverityHigh:
+		return []byte(`"high"`), nil
+	default:
+		return []byte(`"low"`), nil
+	}
+}
 
 type SyscallDiff struct {
 	Type     DiffType `json:"type"`
@@ -139,11 +148,12 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 	// Pass 2: coarse matching by syscall name + return/errno.
 	// If an unmatched event from A has a counterpart in B with the same
 	// syscall name and same return/errno, the difference is structural
-	// (different args like buffer sizes), not behavioral. Filter it.
+	// (different args like buffer sizes), not behavioral. Filter as noise.
 	coarseB := groupBySyscall(unmatchedB)
 	for _, ev := range unmatchedA {
 		if absorb(ev, coarseB) {
-			report.NoiseFiltered++
+			// Both sides had this syscall with same result — structural noise
+			report.NoiseFiltered += 2
 		} else {
 			report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
 				Type:     MissingOperation,
@@ -156,12 +166,9 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 			})
 		}
 	}
-
-	coarseA := groupBySyscall(unmatchedA)
-	for _, ev := range unmatchedB {
-		if absorb(ev, coarseA) {
-			report.NoiseFiltered++
-		} else {
+	// Remaining unmatched B events (not absorbed by any A event)
+	for _, events := range coarseB {
+		for _, ev := range events {
 			report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
 				Type:     AddedOperation,
 				Severity: classifySeverity(ev),

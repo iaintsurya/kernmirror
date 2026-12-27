@@ -1,6 +1,7 @@
 package allowlist
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -47,8 +48,21 @@ func (al *Allowlist) Apply(report *diff.DiffReport) {
 		}
 	}
 	report.SyscallDiffs = kept
+	if kept == nil {
+		report.SyscallDiffs = []diff.SyscallDiff{}
+	}
 	if len(report.SyscallDiffs) == 0 && len(report.DmesgDiffs) == 0 {
 		report.Verdict = "identical"
+		report.Summary = ""
+	} else {
+		highCount := 0
+		for _, d := range report.SyscallDiffs {
+			if d.Severity == diff.SeverityHigh {
+				highCount++
+			}
+		}
+		report.Summary = fmt.Sprintf("%d behavioral, %d structural, %d noise filtered, %d dmesg",
+			highCount, len(report.SyscallDiffs)-highCount, report.NoiseFiltered, len(report.DmesgDiffs))
 	}
 }
 
