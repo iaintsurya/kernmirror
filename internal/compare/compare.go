@@ -1,0 +1,91 @@
+package compare
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/iaintsurya/kernmirror/internal/allowlist"
+	"github.com/iaintsurya/kernmirror/internal/diff"
+	"github.com/iaintsurya/kernmirror/internal/normalize"
+	"github.com/iaintsurya/kernmirror/internal/trace"
+	"github.com/iaintsurya/kernmirror/internal/vm"
+)
+
+type Options struct {
+	KernelA       string
+	KernelB       string
+	Workload      string
+	AllowlistPath string
+	Timeout       time.Duration
+}
+
+func Run(ctx context.Context, opts Options) (diff.DiffReport, error) {
+	// boot both VMs in parallel
+	type vmResult struct {
+		result *vm.Result
+		err    error
+	}
+
+	var wg sync.WaitGroup
+	chA := make(chan vmResult, 1)
+	chB := make(chan vmResult, 1)
+
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		r, err := vm.Boot(ctx, opts.KernelA, opts.Workload, opts.Timeout)
+		chA <- vmResult{r, err}
+	}()
+	go func() {
+		defer wg.Done()
+		r, err := vm.Boot(ctx, opts.KernelB, opts.Workload, opts.Timeout)
+		chB <- vmResult{r, err}
+	}()
+
+	wg.Wait()
+
+	resA := <-chA
+	resB := <-chB
+
+	if resA.err != nil {
+		return diff.DiffReport{}, fmt.Errorf("kernel A: %w", resA.err)
+	}
+	if resB.err != nil {
+		return diff.DiffReport{}, fmt.Errorf("kernel B: %w", resB.err)
+	}
+
+	// parse traces
+	eventsA, err := trace.Parse(bytes.NewReader(resA.result.TraceData))
+	if err != nil {
+		return diff.DiffReport{}, fmt.Errorf("parse trace A: %w", err)
+	}
+	eventsB, err := trace.Parse(bytes.NewReader(resB.result.TraceData))
+	if err != nil {
+		return diff.DiffReport{}, fmt.Errorf("parse trace B: %w", err)
+	}
+
+	// parse dmesg
+	dmesgA, _ := trace.ParseDmesg(bytes.NewReader(resA.result.DmesgData))
+	dmesgB, _ := trace.ParseDmesg(bytes.NewReader(resB.result.DmesgData))
+
+	// normalize
+	normA := normalize.Normalize(eventsA)
+	normB := normalize.Normalize(eventsB)
+	normDmesgA := normalize.NormalizeDmesg(dmesgA)
+	normDmesgB := normalize.NormalizeDmesg(dmesgB)
+
+	// diff
+	report := diff.Compare(normA, normB, normDmesgA, normDmesgB)
+
+	// apply allowlist
+	al, err := allowlist.Load(opts.AllowlistPath)
+	if err != nil {
+		return diff.DiffReport{}, fmt.Errorf("allowlist: %w", err)
+	}
+	al.Apply(&report)
+
+	return report, nil
+}

@@ -1,0 +1,11 @@
+1000  0.000001 execve("/bin/sh", ["sh", "probe.sh"], 0x7ffc12345678) = 0
+1000  0.000010 brk(NULL) = 0x55a123456000
+1000  0.000020 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+1000  0.000030 read(3, "\x7fELF...", 832) = 832
+1000  0.000040 close(3) = 0
+1000  0.000050 write(1, "6.1.0\n", 6) = 6
+1000  0.000060 openat(AT_FDCWD, "/proc/version", O_RDONLY) = 3
+1000  0.000070 read(3, "Linux version 6.1.0", 4096) = 19
+1000  0.000080 close(3) = 0
+1000  0.000090 write(1, "probe done\n", 11) = 11
+1000  0.000100 +++ exited with 0 +++

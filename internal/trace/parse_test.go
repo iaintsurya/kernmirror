@@ -1,0 +1,112 @@
+package trace
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestParseBasicLine(t *testing.T) {
+	input := `1234  0.000001 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+`
+	events, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("got %d events, want 1", len(events))
+	}
+	e := events[0]
+	if e.PID != 1234 {
+		t.Errorf("PID = %d, want 1234", e.PID)
+	}
+	if e.Name != "openat" {
+		t.Errorf("Name = %q, want openat", e.Name)
+	}
+	if e.Return != 3 {
+		t.Errorf("Return = %d, want 3", e.Return)
+	}
+	if e.Errno != "" {
+		t.Errorf("Errno = %q, want empty", e.Errno)
+	}
+}
+
+func TestParseErrno(t *testing.T) {
+	input := `5678  0.000002 openat(AT_FDCWD, "/nonexistent", O_RDONLY) = -1 ENOENT (No such file or directory)
+`
+	events, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("got %d events, want 1", len(events))
+	}
+	e := events[0]
+	if e.Return != -1 {
+		t.Errorf("Return = %d, want -1", e.Return)
+	}
+	if e.Errno != "ENOENT" {
+		t.Errorf("Errno = %q, want ENOENT", e.Errno)
+	}
+}
+
+func TestParseUnfinishedResumed(t *testing.T) {
+	input := `100  0.000001 read(3,  <unfinished ...>
+100  0.000002 <... read resumed>"hello", 512) = 5
+`
+	events, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("got %d events, want 1", len(events))
+	}
+	e := events[0]
+	if e.Name != "read" {
+		t.Errorf("Name = %q, want read", e.Name)
+	}
+	if e.Return != 5 {
+		t.Errorf("Return = %d, want 5", e.Return)
+	}
+}
+
+func TestParseSignal(t *testing.T) {
+	input := `200  0.000003 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED} ---
+`
+	events, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("got %d events, want 1", len(events))
+	}
+	if events[0].Signal != "SIGCHLD" {
+		t.Errorf("Signal = %q, want SIGCHLD", events[0].Signal)
+	}
+}
+
+func TestParseMultipleEvents(t *testing.T) {
+	input := `100  0.000001 write(1, "hello", 5) = 5
+100  0.000002 close(1) = 0
+200  0.000003 read(0, "x", 1) = 1
+`
+	events, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 {
+		t.Fatalf("got %d events, want 3", len(events))
+	}
+}
+
+func TestParseExitLine(t *testing.T) {
+	input := `100  0.000001 write(1, "hi", 2) = 2
+100  0.000002 +++ exited with 0 +++
+`
+	events, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("got %d events, want 1 (exit lines should be skipped)", len(events))
+	}
+}
