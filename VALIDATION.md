@@ -109,3 +109,11 @@ done
 14. **Pipe elimination**: Replaced `cat | head` with `head` directly in proc-sys.sh and net-sock.sh
 15. **Netlink PIDs**: `nl_pid=` values normalized (vary per boot)
 16. **Network buffers**: `recvmsg`, `sendmsg`, `recvfrom`, `sendto` added to nondeterministic buffer list
+
+#### v0.1.3 — Diff engine improvements
+
+17. **Two-pass diff**: Pass 1 matches exact OpKey; pass 2 coarse-matches unmatched events by syscall name + return/errno to absorb structural noise (different buffer sizes, library paths)
+18. **Severity classification**: `high` (behavioral — error returns) vs `low` (structural — same return, different args)
+19. **Dmesg info filtering**: Info-level dmesg diffs filtered as noise for cross-kernel comparison (boot messages always differ between kernels)
+
+Final same-kernel control (v0.1.3): 6/6 workloads pass consistently.
