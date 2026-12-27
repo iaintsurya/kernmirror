@@ -57,7 +57,7 @@ func ParseDmesg(r io.Reader) ([]DmesgEntry, error) {
 func classifyLevel(msg string) string {
 	upper := strings.ToUpper(msg)
 	for _, lp := range levelPrefixes {
-		if strings.Contains(upper, lp.prefix) {
+		if strings.HasPrefix(upper, lp.prefix) {
 			return lp.level
 		}
 	}

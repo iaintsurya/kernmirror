@@ -54,6 +54,34 @@ func TestNormalizeKeepsStdFDs(t *testing.T) {
 	}
 }
 
+func TestNormalizeMultiFDSyscalls(t *testing.T) {
+	events := []trace.SyscallEvent{
+		{PID: 1, Name: "dup2", Args: `3, 7`, Return: 7},
+		{PID: 1, Name: "sendfile", Args: `5, 3, NULL, 4096`, Return: 4096},
+		{PID: 1, Name: "splice", Args: `3, NULL, 7, NULL, 65536, 0`, Return: 65536},
+	}
+	norm := Normalize(events)
+	if norm[0].Args != `<fd>, <fd>` {
+		t.Errorf("dup2 Args = %q, want both fds normalized", norm[0].Args)
+	}
+	if norm[1].Args != `<fd>, <fd>, NULL, 4096` {
+		t.Errorf("sendfile Args = %q, want fds at pos 0,1 normalized", norm[1].Args)
+	}
+	if norm[2].Args != `<fd>, NULL, <fd>, NULL, 65536, 0` {
+		t.Errorf("splice Args = %q, want fds at pos 0,2 normalized", norm[2].Args)
+	}
+}
+
+func TestNormalizeMultiFDKeepsStdFDs(t *testing.T) {
+	events := []trace.SyscallEvent{
+		{PID: 1, Name: "dup2", Args: `1, 2`, Return: 2},
+	}
+	norm := Normalize(events)
+	if norm[0].Args != `1, 2` {
+		t.Errorf("dup2 Args = %q, want stdin/stdout preserved", norm[0].Args)
+	}
+}
+
 func TestIdenticalTracesNormalizeIdentically(t *testing.T) {
 	eventsA := []trace.SyscallEvent{
 		{PID: 100, Timestamp: 1.0, Name: "openat", Args: `AT_FDCWD, "/etc/passwd", O_RDONLY`, Return: 3},

@@ -2,8 +2,8 @@ package normalize
 
 import (
 	"regexp"
-	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/iaintsurya/kernmirror/internal/trace"
 )
@@ -18,6 +18,17 @@ type NormalizedEvent struct {
 	Errno      string
 	Signal     string
 	OpKey      string // syscall_name(normalized_args) for alignment
+}
+
+// syscalls where arguments beyond the first are also file descriptors
+var multiFDSyscalls = map[string][]int{
+	"dup2":            {0, 1},
+	"dup3":            {0, 1},
+	"sendfile":        {0, 1},
+	"sendfile64":      {0, 1},
+	"splice":          {0, 2},
+	"tee":             {0, 1},
+	"copy_file_range": {0, 2},
 }
 
 func Normalize(events []trace.SyscallEvent) []NormalizedEvent {
@@ -38,7 +49,7 @@ func Normalize(events []trace.SyscallEvent) []NormalizedEvent {
 		}
 
 		lpid := mapPID(pidMap, ev.PID, &nextPID)
-		args := normalizeArgs(ev.Args)
+		args := normalizeArgs(ev.Name, ev.Args)
 
 		n := NormalizedEvent{
 			LogicalPID: lpid,
@@ -54,16 +65,13 @@ func Normalize(events []trace.SyscallEvent) []NormalizedEvent {
 	return out
 }
 
-// NormalizeDmesg strips timestamps and sorts by message for stable comparison.
+// NormalizeDmesg strips timestamps for stable comparison.
 func NormalizeDmesg(entries []trace.DmesgEntry) []trace.DmesgEntry {
 	out := make([]trace.DmesgEntry, len(entries))
 	copy(out, entries)
 	for i := range out {
 		out[i].Timestamp = 0
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].Message < out[j].Message
-	})
 	return out
 }
 
@@ -77,20 +85,82 @@ func mapPID(m map[int]int, pid int, next *int) int {
 	return lp
 }
 
-// fdRe matches a bare fd number at the start of args (first argument position)
-var fdRe = regexp.MustCompile(`^(\d+),`)
-
-func normalizeArgs(args string) string {
+func normalizeArgs(syscall, args string) string {
 	s := ptrRe.ReplaceAllString(args, "<ptr>")
 
-	// normalize leading fd arguments to <fd> so different fd numbers
-	// from different boots don't cause false diffs
-	if m := fdRe.FindStringSubmatch(s); m != nil {
-		fd, err := strconv.Atoi(m[1])
-		if err == nil && fd >= 3 { // 0,1,2 are stdin/stdout/stderr — keep them
-			s = "<fd>" + s[len(m[1]):]
-		}
+	fdPositions, isMultiFD := multiFDSyscalls[syscall]
+	if isMultiFD {
+		s = normalizeFDPositions(s, fdPositions)
+	} else {
+		s = normalizeFDFirst(s)
 	}
 
 	return s
+}
+
+// normalizeFDFirst normalizes only the first arg if it's an fd >= 3.
+func normalizeFDFirst(s string) string {
+	comma := strings.Index(s, ",")
+	var first string
+	if comma >= 0 {
+		first = strings.TrimSpace(s[:comma])
+	} else {
+		first = strings.TrimSpace(s)
+	}
+	fd, err := strconv.Atoi(first)
+	if err != nil || fd < 3 {
+		return s
+	}
+	if comma >= 0 {
+		return "<fd>" + s[len(first):]
+	}
+	return "<fd>"
+}
+
+// normalizeFDPositions normalizes specific comma-separated argument positions.
+func normalizeFDPositions(s string, positions []int) string {
+	parts := splitArgs(s)
+	posSet := map[int]bool{}
+	for _, p := range positions {
+		posSet[p] = true
+	}
+	for i := range parts {
+		if !posSet[i] {
+			continue
+		}
+		trimmed := strings.TrimSpace(parts[i])
+		fd, err := strconv.Atoi(trimmed)
+		if err != nil || fd < 3 {
+			continue
+		}
+		// preserve leading whitespace
+		leading := parts[i][:len(parts[i])-len(strings.TrimLeft(parts[i], " \t"))]
+		parts[i] = leading + "<fd>"
+	}
+	return strings.Join(parts, ",")
+}
+
+// splitArgs splits on commas but respects parentheses and quotes.
+func splitArgs(s string) []string {
+	var parts []string
+	depth := 0
+	inQuote := false
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '"' && (i == 0 || s[i-1] != '\\'):
+			inQuote = !inQuote
+		case inQuote:
+			continue
+		case s[i] == '(' || s[i] == '{':
+			depth++
+		case s[i] == ')' || s[i] == '}':
+			depth--
+		case s[i] == ',' && depth == 0:
+			parts = append(parts, s[start:i])
+			start = i + 1
+		}
+	}
+	parts = append(parts, s[start:])
+	return parts
 }

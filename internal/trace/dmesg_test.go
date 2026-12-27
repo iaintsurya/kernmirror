@@ -24,3 +24,22 @@ func TestParseDmesg(t *testing.T) {
 		t.Errorf("entries[0].Level = %q, want info", entries[0].Level)
 	}
 }
+
+func TestClassifyLevelNoFalseMatch(t *testing.T) {
+	cases := []struct {
+		msg  string
+		want string
+	}{
+		{"Loading firmware bug workaround", "info"},
+		{"Setting error reporting level", "info"},
+		{"ACPI: Added _OSI(Linux-Dell-Video)", "info"},
+		{"WARNING: something bad", "warn"},
+		{"BUG: unable to handle page fault", "error"},
+	}
+	for _, tc := range cases {
+		got := classifyLevel(tc.msg)
+		if got != tc.want {
+			t.Errorf("classifyLevel(%q) = %q, want %q", tc.msg, got, tc.want)
+		}
+	}
+}

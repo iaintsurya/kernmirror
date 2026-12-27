@@ -47,7 +47,7 @@ func handleCompare(ctx context.Context, req *mcp.CallToolRequest, input compareI
 		KernelB:       input.KernelB,
 		Workload:      input.Workload,
 		AllowlistPath: input.Allowlist,
-		Timeout:       time.Duration(timeout) * time.Second,
+		Timeout:       time.Duration(timeout * float64(time.Second)),
 	})
 	if err != nil {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil

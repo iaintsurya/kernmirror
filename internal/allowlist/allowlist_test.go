@@ -56,6 +56,52 @@ func TestLoadYAML(t *testing.T) {
 	}
 }
 
+func TestApplyIgnoreReturnField(t *testing.T) {
+	al := &Allowlist{
+		Rules: []Rule{
+			{Syscall: "getpid", Field: "return", Action: "ignore"},
+		},
+	}
+
+	report := &diff.DiffReport{
+		Verdict: "different",
+		SyscallDiffs: []diff.SyscallDiff{
+			{Type: diff.ContractChange, Syscall: "getpid", ReturnA: 100, ReturnB: 200},
+			{Type: diff.ContractChange, Syscall: "openat", ReturnA: 3, ReturnB: -1, ErrnoB: "ENOENT"},
+		},
+	}
+
+	al.Apply(report)
+
+	if len(report.SyscallDiffs) != 1 {
+		t.Fatalf("got %d diffs, want 1 (getpid return diff should be filtered)", len(report.SyscallDiffs))
+	}
+	if report.SyscallDiffs[0].Syscall != "openat" {
+		t.Errorf("remaining diff syscall = %q, want openat", report.SyscallDiffs[0].Syscall)
+	}
+}
+
+func TestApplyIgnoreErrnoField(t *testing.T) {
+	al := &Allowlist{
+		Rules: []Rule{
+			{Syscall: "stat", Field: "errno", Action: "ignore"},
+		},
+	}
+
+	report := &diff.DiffReport{
+		Verdict: "different",
+		SyscallDiffs: []diff.SyscallDiff{
+			{Type: diff.ContractChange, Syscall: "stat", ErrnoA: "ENOENT", ErrnoB: "EACCES"},
+		},
+	}
+
+	al.Apply(report)
+
+	if len(report.SyscallDiffs) != 0 {
+		t.Fatalf("got %d diffs, want 0 (errno diff should be filtered)", len(report.SyscallDiffs))
+	}
+}
+
 func TestEmptyAllowlist(t *testing.T) {
 	al, err := Load("")
 	if err != nil {
