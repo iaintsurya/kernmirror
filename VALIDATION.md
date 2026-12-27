@@ -65,13 +65,24 @@ sudo chmod 644 ./vmlinuz-test
 
 **6/6 workloads pass consistently.**
 
-#### Cross-kernel differential test
+#### Cross-kernel differential test (v0.1.3, with LTS modules installed)
 
-| Kernels | Workload | Verdict | Syscall diffs |
-|---------|----------|---------|---------------|
-| 7.3.6-11-omarchy vs 6.18.71-2-lts | probe.sh | different | access(/etc/ld.so.preload) returns ENOENT vs 0, count mismatches in mmap/clone/mprotect |
+**Kernels:** `7.3.6-11-omarchy` (A) vs `6.18.66-1-lts` (B)
 
-The tool correctly identified behavioral differences between the two kernel versions, including a contract change in `access("/etc/ld.so.preload")` and structural differences in library loading patterns.
+| Workload | Verdict | Behavioral | Structural | Noise filtered |
+|----------|---------|------------|------------|----------------|
+| probe.sh | different | 0 | 1 (uname output) | 125 |
+| fs-ops.sh | identical | 0 | 0 | 125 |
+| proc-sys.sh | identical | 0 | 0 | 125 |
+| mem-ops.sh | identical | 0 | 0 | 125 |
+| proc-fork.sh | identical | 0 | 0 | 125 |
+| net-sock.sh | **different** | **3** | 2 | 125 |
+
+**Real regression caught:** `recvmsg` on netlink sockets returns different
+payload sizes between kernel 7.3 and 6.18 (816/40 bytes vs 1120 bytes).
+This is a genuine contract change in the netlink interface — the same
+query returns differently sized responses depending on kernel version.
+This is exactly the class of semantic difference kernmirror exists to detect.
 
 #### Commands used
 
