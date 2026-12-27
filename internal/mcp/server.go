@@ -21,7 +21,7 @@ type compareInput struct {
 func Run() error {
 	s := mcp.NewServer(&mcp.Implementation{
 		Name:    "kernmirror",
-		Version: "0.1.1",
+		Version: "0.1.2",
 	}, nil)
 
 	mcp.AddTool(s, &mcp.Tool{
