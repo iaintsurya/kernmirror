@@ -6,9 +6,10 @@
 - [x] CLI with `compare`, `mcp`, `version` commands
 - [x] `doctor` subcommand for prerequisite checks
 - [x] goreleaser config for Linux amd64/arm64 binaries
-- [ ] Same-kernel control test on real hardware (requires KVM)
-- [ ] Record validation result in VALIDATION.md
+- [x] Same-kernel control test on real hardware (4/5 workloads pass, see VALIDATION.md)
+- [x] Record validation result in VALIDATION.md
 - [x] Tag v0.1.0
+- [x] GitHub Actions release workflow (tag push → binaries)
 
 ### Phase 2: Normalizer Hardening
 - [x] strace parser handles unfinished/resumed syscalls
@@ -26,7 +27,7 @@
 - [x] mem-ops.sh — memory management
 - [x] proc-fork.sh — process creation
 - [x] examples/README.md with usage guide
-- [ ] Smoke tests on real hardware (requires KVM)
+- [x] Smoke tests on real hardware (probe, fs-ops, mem-ops, proc-fork pass; proc-sys flaky)
 
 ### Phase 4: Allowlist and CI
 - [x] Curated allowlist.yaml for kernel-version transitions
