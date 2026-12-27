@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime/debug"
 	"time"
 
 	"github.com/iaintsurya/kernmirror/internal/compare"
@@ -14,6 +15,16 @@ import (
 )
 
 var version = "dev"
+
+func getVersion() string {
+	if version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "(devel)" && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return version
+}
 
 var exitCode int
 
@@ -57,7 +68,7 @@ func compareCmd() *cobra.Command {
 			}
 
 			if verbose {
-				fmt.Fprintf(os.Stderr, "kernmirror %s\n", version)
+				fmt.Fprintf(os.Stderr, "kernmirror %s\n", getVersion())
 				fmt.Fprintf(os.Stderr, "Kernel A: %s\n", kernelA)
 				fmt.Fprintf(os.Stderr, "Kernel B: %s\n", kernelB)
 				fmt.Fprintf(os.Stderr, "Workload: %s\n", workload)
@@ -195,7 +206,7 @@ func versionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "Print version",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Println("kernmirror", version)
+			fmt.Println("kernmirror", getVersion())
 		},
 	}
 }

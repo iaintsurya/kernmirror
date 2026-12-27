@@ -62,10 +62,10 @@ func TestMissingOperation(t *testing.T) {
 
 func TestDmesgDiff(t *testing.T) {
 	dmesgA := []trace.DmesgEntry{
-		{Message: "Normal boot"},
+		{Message: "Normal boot", Level: "info"},
 	}
 	dmesgB := []trace.DmesgEntry{
-		{Message: "Normal boot"},
+		{Message: "Normal boot", Level: "info"},
 		{Message: "WARNING: something bad", Level: "warn"},
 	}
 	report := Compare(nil, nil, dmesgA, dmesgB)
@@ -77,6 +77,57 @@ func TestDmesgDiff(t *testing.T) {
 	}
 	if report.DmesgDiffs[0].Side != "b_only" {
 		t.Errorf("Side = %q, want b_only", report.DmesgDiffs[0].Side)
+	}
+}
+
+func TestDmesgInfoOnlyFiltered(t *testing.T) {
+	dmesgA := []trace.DmesgEntry{
+		{Message: "Boot message A", Level: "info"},
+	}
+	dmesgB := []trace.DmesgEntry{
+		{Message: "Boot message B", Level: "info"},
+	}
+	report := Compare(nil, nil, dmesgA, dmesgB)
+	if report.Verdict != "identical" {
+		t.Errorf("Verdict = %q, want identical (info-only dmesg diffs should be filtered)", report.Verdict)
+	}
+	if report.NoiseFiltered != 2 {
+		t.Errorf("NoiseFiltered = %d, want 2", report.NoiseFiltered)
+	}
+}
+
+func TestSeverityClassification(t *testing.T) {
+	a := []normalize.NormalizedEvent{
+		{Name: "openat", Args: `"/foo"`, Return: -1, Errno: "ENOENT", OpKey: `openat("/foo")`},
+		{Name: "mmap", Args: "NULL, 4096", Return: 0, OpKey: "mmap(NULL, 4096)"},
+	}
+	var b []normalize.NormalizedEvent
+	report := Compare(a, b, nil, nil)
+	if len(report.SyscallDiffs) != 2 {
+		t.Fatalf("got %d diffs, want 2", len(report.SyscallDiffs))
+	}
+	// high severity should sort first
+	if report.SyscallDiffs[0].Severity != SeverityHigh {
+		t.Errorf("first diff severity = %q, want high (error return)", report.SyscallDiffs[0].Severity)
+	}
+	if report.SyscallDiffs[1].Severity != SeverityLow {
+		t.Errorf("second diff severity = %q, want low (success return)", report.SyscallDiffs[1].Severity)
+	}
+}
+
+func TestCoarseMatchingAbsorbsStructuralNoise(t *testing.T) {
+	a := []normalize.NormalizedEvent{
+		{Name: "mmap", Args: "NULL, 2239312, PROT_READ", Return: 0, OpKey: "mmap(NULL, 2239312, PROT_READ)"},
+	}
+	b := []normalize.NormalizedEvent{
+		{Name: "mmap", Args: "NULL, 2244408, PROT_READ", Return: 0, OpKey: "mmap(NULL, 2244408, PROT_READ)"},
+	}
+	report := Compare(a, b, nil, nil)
+	if len(report.SyscallDiffs) != 0 {
+		t.Errorf("got %d diffs, want 0 (structural noise should be absorbed)", len(report.SyscallDiffs))
+	}
+	if report.NoiseFiltered != 2 {
+		t.Errorf("NoiseFiltered = %d, want 2", report.NoiseFiltered)
 	}
 }
 

@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"fmt"
 	"sort"
 
 	"github.com/iaintsurya/kernmirror/internal/normalize"
@@ -16,15 +17,23 @@ const (
 	AddedOperation   DiffType = "added_operation"
 )
 
+type Severity string
+
+const (
+	SeverityHigh Severity = "high"
+	SeverityLow  Severity = "low"
+)
+
 type SyscallDiff struct {
-	Type    DiffType `json:"type"`
-	Syscall string   `json:"syscall"`
-	Args    string   `json:"args"`
-	ReturnA int      `json:"return_a"`
-	ReturnB int      `json:"return_b"`
-	ErrnoA  string   `json:"errno_a"`
-	ErrnoB  string   `json:"errno_b"`
-	OpKey   string   `json:"op_key"`
+	Type     DiffType `json:"type"`
+	Severity Severity `json:"severity"`
+	Syscall  string   `json:"syscall"`
+	Args     string   `json:"args"`
+	ReturnA  int      `json:"return_a"`
+	ReturnB  int      `json:"return_b"`
+	ErrnoA   string   `json:"errno_a"`
+	ErrnoB   string   `json:"errno_b"`
+	OpKey    string   `json:"op_key"`
 }
 
 type DmesgDiff struct {
@@ -38,6 +47,7 @@ type DmesgDiff struct {
 
 type DiffReport struct {
 	Verdict        string        `json:"verdict"` // "identical", "different"
+	Summary        string        `json:"summary,omitempty"`
 	SyscallDiffs   []SyscallDiff `json:"syscall_differences"`
 	DmesgDiffs     []DmesgDiff   `json:"dmesg_differences"`
 	NoiseFiltered  int           `json:"noise_filtered"`
@@ -70,35 +80,20 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 	}
 	sort.Strings(sortedKeys)
 
+	// Pass 1: exact OpKey matching
+	var unmatchedA, unmatchedB []normalize.NormalizedEvent
+
 	for _, key := range sortedKeys {
 		eventsA := groupA[key]
 		eventsB := groupB[key]
 
 		if len(eventsA) == 0 {
-			for _, ev := range eventsB {
-				report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
-					Type:    AddedOperation,
-					Syscall: ev.Name,
-					Args:    ev.Args,
-					ReturnB: ev.Return,
-					ErrnoB:  ev.Errno,
-					OpKey:   key,
-				})
-			}
+			unmatchedB = append(unmatchedB, eventsB...)
 			continue
 		}
 
 		if len(eventsB) == 0 {
-			for _, ev := range eventsA {
-				report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
-					Type:    MissingOperation,
-					Syscall: ev.Name,
-					Args:    ev.Args,
-					ReturnA: ev.Return,
-					ErrnoA:  ev.Errno,
-					OpKey:   key,
-				})
-			}
+			unmatchedA = append(unmatchedA, eventsA...)
 			continue
 		}
 
@@ -112,50 +107,79 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 			eb := eventsB[i]
 			if ea.Return != eb.Return || ea.Errno != eb.Errno {
 				report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
-					Type:    ContractChange,
-					Syscall: ea.Name,
-					Args:    ea.Args,
-					ReturnA: ea.Return,
-					ReturnB: eb.Return,
-					ErrnoA:  ea.Errno,
-					ErrnoB:  eb.Errno,
-					OpKey:   key,
+					Type:     ContractChange,
+					Severity: SeverityHigh,
+					Syscall:  ea.Name,
+					Args:     ea.Args,
+					ReturnA:  ea.Return,
+					ReturnB:  eb.Return,
+					ErrnoA:   ea.Errno,
+					ErrnoB:   eb.Errno,
+					OpKey:    key,
 				})
 			}
 		}
 
-		// Count mismatches for the same OpKey are scheduling noise, not
-		// behavioral changes. Only flag extras if the return/errno pattern
-		// differs from the matched pairs.
 		for i := minLen; i < len(eventsA); i++ {
 			if hasContractDiff(eventsA[i], eventsB, minLen) {
-				report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
-					Type:    MissingOperation,
-					Syscall: eventsA[i].Name,
-					Args:    eventsA[i].Args,
-					ReturnA: eventsA[i].Return,
-					ErrnoA:  eventsA[i].Errno,
-					OpKey:   key,
-				})
+				unmatchedA = append(unmatchedA, eventsA[i])
 			} else {
 				report.NoiseFiltered++
 			}
 		}
 		for i := minLen; i < len(eventsB); i++ {
 			if hasContractDiff(eventsB[i], eventsA, minLen) {
-				report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
-					Type:    AddedOperation,
-					Syscall: eventsB[i].Name,
-					Args:    eventsB[i].Args,
-					ReturnB: eventsB[i].Return,
-					ErrnoB:  eventsB[i].Errno,
-					OpKey:   key,
-				})
+				unmatchedB = append(unmatchedB, eventsB[i])
 			} else {
 				report.NoiseFiltered++
 			}
 		}
 	}
+
+	// Pass 2: coarse matching by syscall name + return/errno.
+	// If an unmatched event from A has a counterpart in B with the same
+	// syscall name and same return/errno, the difference is structural
+	// (different args like buffer sizes), not behavioral. Filter it.
+	coarseB := groupBySyscall(unmatchedB)
+	for _, ev := range unmatchedA {
+		if absorb(ev, coarseB) {
+			report.NoiseFiltered++
+		} else {
+			report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
+				Type:     MissingOperation,
+				Severity: classifySeverity(ev),
+				Syscall:  ev.Name,
+				Args:     ev.Args,
+				ReturnA:  ev.Return,
+				ErrnoA:   ev.Errno,
+				OpKey:    ev.OpKey,
+			})
+		}
+	}
+
+	coarseA := groupBySyscall(unmatchedA)
+	for _, ev := range unmatchedB {
+		if absorb(ev, coarseA) {
+			report.NoiseFiltered++
+		} else {
+			report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
+				Type:     AddedOperation,
+				Severity: classifySeverity(ev),
+				Syscall:  ev.Name,
+				Args:     ev.Args,
+				ReturnB:  ev.Return,
+				ErrnoB:   ev.Errno,
+				OpKey:    ev.OpKey,
+			})
+		}
+	}
+
+	sort.Slice(report.SyscallDiffs, func(i, j int) bool {
+		if report.SyscallDiffs[i].Severity != report.SyscallDiffs[j].Severity {
+			return report.SyscallDiffs[i].Severity < report.SyscallDiffs[j].Severity
+		}
+		return report.SyscallDiffs[i].OpKey < report.SyscallDiffs[j].OpKey
+	})
 
 	// dmesg diff: count occurrences, not just presence
 	countsA := map[string]int{}
@@ -195,6 +219,12 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 		if level == "" {
 			level = levelsB[msg]
 		}
+		// Info-level boot messages always differ between kernel versions.
+		// Only report warn/error level dmesg differences.
+		if level == "info" {
+			report.NoiseFiltered++
+			continue
+		}
 		side := "b_only"
 		if cB == 0 {
 			side = "a_only"
@@ -217,11 +247,23 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 		report.Verdict = "different"
 	}
 
+	highCount := 0
+	lowCount := 0
+	for _, d := range report.SyscallDiffs {
+		if d.Severity == SeverityHigh {
+			highCount++
+		} else {
+			lowCount++
+		}
+	}
+	if len(report.SyscallDiffs) > 0 || len(report.DmesgDiffs) > 0 {
+		report.Summary = fmt.Sprintf("%d behavioral, %d structural, %d noise filtered, %d dmesg",
+			highCount, lowCount, report.NoiseFiltered, len(report.DmesgDiffs))
+	}
+
 	return report
 }
 
-// hasContractDiff checks if an extra event's return/errno differs from the
-// pattern seen in the matched pairs on the other side.
 func hasContractDiff(extra normalize.NormalizedEvent, otherSide []normalize.NormalizedEvent, matchedCount int) bool {
 	if matchedCount == 0 {
 		return true
@@ -232,6 +274,37 @@ func hasContractDiff(extra normalize.NormalizedEvent, otherSide []normalize.Norm
 		}
 	}
 	return true
+}
+
+// absorb tries to find an event in the other side's coarse group with the
+// same syscall name and same return/errno pattern. If found, the difference
+// is structural (args differ, e.g. buffer sizes) not behavioral.
+func absorb(ev normalize.NormalizedEvent, coarse map[string][]normalize.NormalizedEvent) bool {
+	others := coarse[ev.Name]
+	for i, o := range others {
+		if o.Return == ev.Return && o.Errno == ev.Errno {
+			coarse[ev.Name] = append(others[:i], others[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+func groupBySyscall(events []normalize.NormalizedEvent) map[string][]normalize.NormalizedEvent {
+	m := map[string][]normalize.NormalizedEvent{}
+	for _, e := range events {
+		m[e.Name] = append(m[e.Name], e)
+	}
+	return m
+}
+
+// classifySeverity: an unmatched event returning an error is more likely a
+// real behavioral difference than one that succeeded.
+func classifySeverity(ev normalize.NormalizedEvent) Severity {
+	if ev.Errno != "" {
+		return SeverityHigh
+	}
+	return SeverityLow
 }
 
 func groupByOpKey(events []normalize.NormalizedEvent) map[string][]normalize.NormalizedEvent {
