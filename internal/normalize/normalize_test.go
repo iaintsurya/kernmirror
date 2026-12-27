@@ -34,6 +34,26 @@ func TestNormalizePointers(t *testing.T) {
 	}
 }
 
+func TestNormalizeFDs(t *testing.T) {
+	events := []trace.SyscallEvent{
+		{PID: 1, Name: "read", Args: `3, "buf", 1024`, Return: 100},
+	}
+	norm := Normalize(events)
+	if norm[0].Args != `<fd>, "buf", 1024` {
+		t.Errorf("Args = %q, want fd normalized", norm[0].Args)
+	}
+}
+
+func TestNormalizeKeepsStdFDs(t *testing.T) {
+	events := []trace.SyscallEvent{
+		{PID: 1, Name: "write", Args: `1, "hi", 2`, Return: 2},
+	}
+	norm := Normalize(events)
+	if norm[0].Args != `1, "hi", 2` {
+		t.Errorf("Args = %q, want stdin/stdout/stderr fd preserved", norm[0].Args)
+	}
+}
+
 func TestIdenticalTracesNormalizeIdentically(t *testing.T) {
 	eventsA := []trace.SyscallEvent{
 		{PID: 100, Timestamp: 1.0, Name: "openat", Args: `AT_FDCWD, "/etc/passwd", O_RDONLY`, Return: 3},

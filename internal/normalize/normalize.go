@@ -3,7 +3,7 @@ package normalize
 import (
 	"regexp"
 	"sort"
-	"strings"
+	"strconv"
 
 	"github.com/iaintsurya/kernmirror/internal/trace"
 )
@@ -22,7 +22,6 @@ type NormalizedEvent struct {
 
 func Normalize(events []trace.SyscallEvent) []NormalizedEvent {
 	pidMap := map[int]int{}
-	fdMap := map[int]map[int]int{} // per-pid fd remapping
 	nextPID := 0
 
 	var out []NormalizedEvent
@@ -39,7 +38,7 @@ func Normalize(events []trace.SyscallEvent) []NormalizedEvent {
 		}
 
 		lpid := mapPID(pidMap, ev.PID, &nextPID)
-		args := normalizeArgs(ev.Args, ev.PID, fdMap)
+		args := normalizeArgs(ev.Args)
 
 		n := NormalizedEvent{
 			LogicalPID: lpid,
@@ -50,11 +49,6 @@ func Normalize(events []trace.SyscallEvent) []NormalizedEvent {
 			OpKey:      ev.Name + "(" + args + ")",
 		}
 		out = append(out, n)
-
-		// track fd mappings from successful open/openat
-		if (ev.Name == "open" || ev.Name == "openat") && ev.Return >= 0 && ev.Errno == "" {
-			trackFD(fdMap, ev.PID, ev.Return)
-		}
 	}
 
 	return out
@@ -83,31 +77,20 @@ func mapPID(m map[int]int, pid int, next *int) int {
 	return lp
 }
 
-func normalizeArgs(args string, pid int, fdMap map[int]map[int]int) string {
-	// replace pointer addresses
+// fdRe matches a bare fd number at the start of args (first argument position)
+var fdRe = regexp.MustCompile(`^(\d+),`)
+
+func normalizeArgs(args string) string {
 	s := ptrRe.ReplaceAllString(args, "<ptr>")
 
-	// replace fd numbers with logical fds
-	if fds, ok := fdMap[pid]; ok {
-		for realFD, logicalFD := range fds {
-			realStr := strings.TrimSpace(toString(realFD))
-			_ = logicalFD
-			// only replace leading fd argument positions, not embedded numbers
-			// this is a simplification — just replace pointers for now
-			_ = realStr
+	// normalize leading fd arguments to <fd> so different fd numbers
+	// from different boots don't cause false diffs
+	if m := fdRe.FindStringSubmatch(s); m != nil {
+		fd, err := strconv.Atoi(m[1])
+		if err == nil && fd >= 3 { // 0,1,2 are stdin/stdout/stderr — keep them
+			s = "<fd>" + s[len(m[1]):]
 		}
 	}
 
 	return s
-}
-
-func trackFD(fdMap map[int]map[int]int, pid, fd int) {
-	if _, ok := fdMap[pid]; !ok {
-		fdMap[pid] = map[int]int{}
-	}
-	fdMap[pid][fd] = len(fdMap[pid])
-}
-
-func toString(n int) string {
-	return strings.TrimSpace(strings.Replace(string(rune('0'+n)), "\x00", "", -1))
 }

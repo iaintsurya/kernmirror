@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strings"
+	"path/filepath"
 	"time"
 )
 
@@ -23,25 +23,32 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 		return nil, err
 	}
 
-	absKernel, err := resolveAbs(kernelPath)
+	absKernel, err := filepath.Abs(kernelPath)
 	if err != nil {
+		return nil, fmt.Errorf("kernel path: %w", err)
+	}
+	if _, err := os.Stat(absKernel); err != nil {
 		return nil, fmt.Errorf("kernel: %w", err)
 	}
-	absWorkload, err := resolveAbs(workloadPath)
+
+	absWorkload, err := filepath.Abs(workloadPath)
 	if err != nil {
+		return nil, fmt.Errorf("workload path: %w", err)
+	}
+	if _, err := os.Stat(absWorkload); err != nil {
 		return nil, fmt.Errorf("workload: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// vng boots the kernel, runs strace on the workload, dumps dmesg, and exits
-	script := fmt.Sprintf(
-		`strace -f -e trace=all -o /tmp/trace.log -- %s; ec=$?; dmesg > /tmp/dmesg.log; cat /tmp/trace.log; echo '%s'; cat /tmp/dmesg.log; exit $ec`,
-		absWorkload, dmesgSeparator,
+	// vng --run takes a single command string; pass workload path as an argument
+	// to a shell to avoid injection from filenames containing shell metacharacters
+	cmd := exec.CommandContext(ctx, "vng",
+		"--run", "strace -f -e trace=all -o /tmp/trace.log -- sh \"$1\"; ec=$?; dmesg > /tmp/dmesg.log; cat /tmp/trace.log; echo '"+dmesgSeparator+"'; cat /tmp/dmesg.log; exit $ec",
+		"--", absWorkload,
+		"-k", absKernel,
 	)
-
-	cmd := exec.CommandContext(ctx, "vng", "--run", script, "-k", absKernel)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -79,19 +86,4 @@ func checkPrereqs() error {
 		return fmt.Errorf("strace not found: %w", err)
 	}
 	return nil
-}
-
-func resolveAbs(path string) (string, error) {
-	if strings.HasPrefix(path, "/") {
-		return path, nil
-	}
-	wd, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	full := wd + "/" + path
-	if _, err := os.Stat(full); err != nil {
-		return "", err
-	}
-	return full, nil
 }
