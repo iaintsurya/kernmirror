@@ -7,7 +7,7 @@
   <strong>Detect behavioral regressions between Linux kernel versions.<br>No crashes required.</strong>
   <br><br>
   <a href="https://github.com/iaintsurya/kernmirror/actions/workflows/ci.yml"><img src="https://github.com/iaintsurya/kernmirror/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/iaintsurya/kernmirror/releases"><img src="https://img.shields.io/github/v/release/iaintsurya/kernmirror?label=release&color=2ea043" alt="Release"></a>
+  <a href="https://github.com/iaintsurya/kernmirror/releases/tag/v0.1.4"><img src="https://img.shields.io/badge/release-v0.1.4-2ea043" alt="Release v0.1.4"></a>
   <a href="https://pkg.go.dev/github.com/iaintsurya/kernmirror"><img src="https://pkg.go.dev/badge/github.com/iaintsurya/kernmirror.svg" alt="Go Reference"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License"></a>
 </p>
