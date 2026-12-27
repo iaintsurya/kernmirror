@@ -236,6 +236,11 @@ kernmirror is in **early development** (v0.x). The core pipeline works and is te
 
 Contributions and bug reports are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Contributors
+
+- [Surya](https://github.com/iaintsurya) — creator and maintainer
+- [Claude](https://claude.ai) (Anthropic) — contributed to initial implementation and documentation
+
 ## License
 
 [Apache-2.0](LICENSE)
