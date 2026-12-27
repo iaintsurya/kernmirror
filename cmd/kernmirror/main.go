@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"time"
 
 	"github.com/iaintsurya/kernmirror/internal/compare"
@@ -24,6 +25,7 @@ func main() {
 	}
 
 	root.AddCommand(compareCmd())
+	root.AddCommand(doctorCmd())
 	root.AddCommand(mcpCmd())
 	root.AddCommand(versionCmd())
 
@@ -95,6 +97,61 @@ func mcpCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return mcpserver.Run()
 		},
+	}
+}
+
+func doctorCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "doctor",
+		Short: "Check that all prerequisites are available",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			checks := []struct {
+				name string
+				fn   func() error
+			}{
+				{"KVM", checkKVM},
+				{"virtme-ng (vng)", checkBinary("vng", "pip install virtme-ng")},
+				{"strace", checkBinary("strace", "sudo pacman -S strace")},
+			}
+			allOK := true
+			for _, c := range checks {
+				if err := c.fn(); err != nil {
+					fmt.Fprintf(os.Stderr, "FAIL  %s: %v\n", c.name, err)
+					allOK = false
+				} else {
+					fmt.Fprintf(os.Stderr, "OK    %s\n", c.name)
+				}
+			}
+			if !allOK {
+				exitCode = 1
+				fmt.Fprintln(os.Stderr, "\nSome prerequisites are missing.")
+				return nil
+			}
+			fmt.Fprintln(os.Stderr, "\nAll prerequisites satisfied. Ready to compare kernels.")
+			return nil
+		},
+	}
+}
+
+func checkKVM() error {
+	info, err := os.Stat("/dev/kvm")
+	if err != nil {
+		return fmt.Errorf("/dev/kvm not found — enable KVM in BIOS and load kvm module")
+	}
+	if info.Mode()&0o006 == 0 {
+		return fmt.Errorf("/dev/kvm exists but is not user-accessible — add yourself to the kvm group: sudo usermod -aG kvm $USER")
+	}
+	return nil
+}
+
+func checkBinary(name, installHint string) func() error {
+	return func() error {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			return fmt.Errorf("not found on PATH — install with: %s", installHint)
+		}
+		fmt.Fprintf(os.Stderr, "       found: %s\n", path)
+		return nil
 	}
 }
 

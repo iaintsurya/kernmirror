@@ -1,0 +1,14 @@
+1000  0.000001 execve("/bin/sh", ["sh", "fork.sh"], 0x7ffc99998888) = 0
+1000  0.000010 brk(NULL) = 0x55b000000000
+1000  0.000020 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f1234567890) = 1001
+1001  0.000030 write(1, "child 1\n", 8) = 8
+1001  0.000040 +++ exited with 0 +++
+1000  0.000050 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=1001, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+1000  0.000060 wait4(-1, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 1001
+1000  0.000070 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f9876543210) = 1002
+1002  0.000080 write(1, "child 2\n", 8) = 8
+1002  0.000090 +++ exited with 0 +++
+1000  0.000100 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=1002, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+1000  0.000110 wait4(-1, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 1002
+1000  0.000120 write(1, "done\n", 5) = 5
+1000  0.000130 +++ exited with 0 +++

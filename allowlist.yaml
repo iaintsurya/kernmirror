@@ -1,0 +1,35 @@
+# Curated allowlist for common kernel-version transitions.
+# These syscalls are expected to return different values between
+# kernel versions and are not behavioral regressions.
+
+rules:
+  # clock_gettime returns the current time, which differs between boots.
+  - syscall: clock_gettime
+    action: ignore
+
+  # gettimeofday returns the current time.
+  - syscall: gettimeofday
+    action: ignore
+
+  # getpid returns the process ID, which differs between boots.
+  - syscall: getpid
+    field: return
+    action: ignore
+
+  # getppid returns the parent process ID.
+  - syscall: getppid
+    field: return
+    action: ignore
+
+  # gettid returns the thread ID.
+  - syscall: gettid
+    field: return
+    action: ignore
+
+  # uname returns kernel version string — expected to differ.
+  - syscall: uname
+    action: ignore
+
+  # getrandom returns random bytes — always different.
+  - syscall: getrandom
+    action: ignore

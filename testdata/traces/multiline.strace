@@ -1,0 +1,15 @@
+1000  0.000001 execve("/bin/sh", ["sh", "test.sh"], 0x7ffc12345678) = 0
+1000  0.000010 brk(NULL) = 0x55a123456000
+1000  0.000020 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+1000  0.000030 read(3,  <unfinished ...>
+1000  0.000040 <... read resumed>"\x7fELF...", 832) = 832
+1000  0.000050 close(3) = 0
+1000  0.000060 write(1, "result) = 0\n", 13) = 13
+1000  0.000070 dup2(3, 7) = 7
+1000  0.000080 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=1001, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+1000  0.000090 close(7) = 0
+1000  0.000100 openat(AT_FDCWD, "/proc/version", O_RDONLY) = 4
+1000  0.000110 read(4, "Linux version 6.1.0", 4096) = 19
+1000  0.000120 close(4) = 0
+1000  0.000130 write(1, "done\n", 5) = 5
+1000  0.000140 +++ exited with 0 +++
