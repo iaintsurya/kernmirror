@@ -1,21 +1,24 @@
 <p align="center">
-  <h1 align="center">kernmirror</h1>
-  <p align="center">
-    <strong>Differential syscall oracle for Linux kernels</strong>
-  </p>
-  <p align="center">
-    <a href="https://github.com/iaintsurya/kernmirror/actions/workflows/ci.yml"><img src="https://github.com/iaintsurya/kernmirror/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-    <a href="https://github.com/iaintsurya/kernmirror/releases"><img src="https://img.shields.io/github/v/release/iaintsurya/kernmirror?label=release" alt="Release"></a>
-    <a href="https://pkg.go.dev/github.com/iaintsurya/kernmirror"><img src="https://pkg.go.dev/badge/github.com/iaintsurya/kernmirror.svg" alt="Go Reference"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License"></a>
-  </p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/kern-mirror-white?style=for-the-badge&labelColor=0d1117&color=58a6ff">
+    <img alt="kernmirror" src="https://img.shields.io/badge/kern-mirror-black?style=for-the-badge&labelColor=f6f8fa&color=24292f">
+  </picture>
+  <br><br>
+  <strong>Detect behavioral regressions between Linux kernel versions.<br>No crashes required.</strong>
+  <br><br>
+  <a href="https://github.com/iaintsurya/kernmirror/actions/workflows/ci.yml"><img src="https://github.com/iaintsurya/kernmirror/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/iaintsurya/kernmirror/releases"><img src="https://img.shields.io/github/v/release/iaintsurya/kernmirror?label=release&color=2ea043" alt="Release"></a>
+  <a href="https://pkg.go.dev/github.com/iaintsurya/kernmirror"><img src="https://pkg.go.dev/badge/github.com/iaintsurya/kernmirror.svg" alt="Go Reference"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License"></a>
 </p>
 
----
+<br>
 
-A kernel patch can change runtime behavior without crashing anything — a syscall returns a different errno, a new warning appears in `dmesg`, an operation that used to succeed now fails silently. These **semantic bugs** are invisible to crash-based testing.
+## The problem
 
-**kernmirror** detects them. It boots two Linux kernels side by side via [virtme-ng](https://github.com/arighi/virtme-ng), runs the same workload against both under `strace`, normalizes the traces, and produces a structured behavioral diff. Think of it as `diff` for kernel behavior.
+A kernel patch can change runtime behavior without crashing anything. A syscall returns a different errno. A new warning appears in `dmesg`. An operation that used to succeed now fails silently. These **semantic regressions** are invisible to crash-based testing — and they ship to production.
+
+**kernmirror** is a differential testing oracle that catches them. It boots two Linux kernels side by side, runs the same workload against both, and produces a structured behavioral diff.
 
 ```
 $ kernmirror compare --kernel-a vmlinuz-6.1 --kernel-b vmlinuz-6.2 --workload probe.sh
@@ -24,54 +27,83 @@ Verdict: different
 Syscalls: 847 (A) / 849 (B)
 
 Syscall differences (2):
-  [CONTRACT] openat(AT_FDCWD, "/proc/sys/vm/compact_unevictable_allowed", O_RDONLY): returned 3/ (A) vs -1/ENOENT (B)
+  [CONTRACT] openat(AT_FDCWD, "/proc/sys/vm/compact_unevictable_allowed"): returned 3 (A) vs -1/ENOENT (B)
   [ADDED]   newfstatat(AT_FDCWD, "/proc/pressure/irq"): absent in A, present in B
 
 Dmesg differences (1):
   [b_only] x86/split lock detection: #AC: crashing the kernel on kernel split_locks (warn)
 ```
 
-## Why kernmirror
+<br>
 
-| Existing tool | What it does | The gap |
-|---|---|---|
-| [syz-verifier](https://github.com/google/syzkaller) | Fuzzes random syscall programs across kernels | Generates its own inputs; can't test *your* workload |
-| [DiffKemp](https://github.com/viktormalik/diffkemp) | Static LLVM IR comparison of kernel functions | Source analysis only — can't observe runtime behavior |
-| Manual `strace` diffing | Ad hoc, tedious, breaks on PIDs/timestamps | No normalization, no structure, no CI integration |
+## How it works
 
-kernmirror fills the gap: a **user-workload-driven runtime oracle** with structured output for CI pipelines and AI agents.
-
-## Quick start
-
-### Install
-
-```bash
-# From source
-go install github.com/iaintsurya/kernmirror/cmd/kernmirror@latest
-
-# Or download a prebuilt binary
-# https://github.com/iaintsurya/kernmirror/releases
+```
+  vmlinuz-6.1                    vmlinuz-6.2
+      │                              │
+  virtme-ng + KVM               virtme-ng + KVM           parallel boot (~1.2s)
+      │                              │
+  strace -f workload.sh          strace -f workload.sh
+      │                              │
+  trace + dmesg                  trace + dmesg
+      │                              │
+      └───────── normalize ──────────┘
+                     │
+              align by op key
+                     │
+              classify deltas ─── contract_change
+                     │            missing_operation
+              apply allowlist     added_operation
+                     │            new_dmesg_warning
+              structured report
+               (JSON + text)
 ```
 
-### Prerequisites
+kernmirror normalizes away nondeterminism (PIDs, timestamps, pointer addresses, file descriptor numbers) so the diff reflects actual behavioral changes, not boot-to-boot noise.
 
-| Dependency | Why | Install |
-|---|---|---|
-| Linux with KVM | VM acceleration | Needs `/dev/kvm` — verify with `ls /dev/kvm` |
-| [virtme-ng](https://github.com/arighi/virtme-ng) v1.40+ | Fast kernel boot (~1.2s) | `pip install virtme-ng` |
-| strace | Syscall tracing | `sudo pacman -S strace` / `sudo apt install strace` |
+<br>
 
-### Basic usage
+## Comparison with existing tools
+
+| Tool | Approach | Limitation |
+|:---|:---|:---|
+| [**syz-verifier**](https://github.com/google/syzkaller) | Fuzzes random syscall programs across kernels | Cannot test user-supplied workloads |
+| [**DiffKemp**](https://github.com/viktormalik/diffkemp) | Static LLVM IR comparison of kernel functions | Source-level only; cannot observe runtime behavior |
+| **Manual strace diff** | Ad hoc, tedious | No normalization, no structure, no CI integration |
+| **kernmirror** | Runs your workload in two VMs, normalizes traces, diffs semantically | Requires KVM; pre-built kernel images only (MVP) |
+
+<br>
+
+## Installation
 
 ```bash
-# Compare two kernel images with a workload script
+go install github.com/iaintsurya/kernmirror/cmd/kernmirror@latest
+```
+
+Pre-built binaries are available on the [releases page](https://github.com/iaintsurya/kernmirror/releases).
+
+### Runtime dependencies
+
+| Dependency | Purpose | Install |
+|:---|:---|:---|
+| Linux + KVM | Hardware-accelerated VM execution | Verify: `ls /dev/kvm` |
+| [virtme-ng](https://github.com/arighi/virtme-ng) | Fast kernel boot with CoW host filesystem | `pip install virtme-ng` |
+| strace | Syscall tracing | `pacman -S strace` / `apt install strace` |
+
+<br>
+
+## Usage
+
+### Compare two kernels
+
+```bash
 kernmirror compare \
   --kernel-a ./vmlinuz-6.1.0 \
   --kernel-b ./vmlinuz-6.2.0 \
   --workload ./probe.sh
 ```
 
-### JSON output for CI
+### JSON output for CI pipelines
 
 ```bash
 kernmirror compare \
@@ -82,7 +114,7 @@ kernmirror compare \
 ```
 
 <details>
-<summary>Example JSON output</summary>
+<summary><b>Example JSON output</b></summary>
 
 ```json
 {
@@ -107,9 +139,7 @@ kernmirror compare \
 
 </details>
 
-### Suppress expected differences
-
-Create an allowlist to filter known-benign changes:
+### Filter expected differences
 
 ```yaml
 # allowlist.yaml
@@ -131,15 +161,15 @@ kernmirror compare \
   --allowlist ./allowlist.yaml
 ```
 
-### MCP server for AI agents
+### MCP server
+
+kernmirror exposes an [MCP](https://modelcontextprotocol.io/) server for programmatic use by AI agents.
 
 ```bash
-kernmirror mcp
+kernmirror mcp    # starts on stdio
 ```
 
-Starts an [MCP](https://modelcontextprotocol.io/) server on stdio, exposing a `compare_kernels` tool. Any MCP-compatible agent (Claude Code, etc.) can call it to compare kernels programmatically.
-
-**Claude Code configuration** (`~/.claude/settings.json`):
+**Integration with Claude Code** — add to `~/.claude/settings.json`:
 
 ```json
 {
@@ -152,6 +182,10 @@ Starts an [MCP](https://modelcontextprotocol.io/) server on stdio, exposing a `c
 }
 ```
 
+The server exposes a single tool, `compare_kernels`, with the same parameters as the CLI.
+
+<br>
+
 ## CLI reference
 
 ```
@@ -160,86 +194,97 @@ kernmirror compare [flags]
 Flags:
   --kernel-a string    Path to first kernel image (vmlinuz)
   --kernel-b string    Path to second kernel image (vmlinuz)
-  --workload string    Path to workload script to run in both VMs
-  --format string      Output format: text or json (default "text")
+  --workload string    Path to workload script
+  --format string      Output format: text | json (default: text)
   --allowlist string   Path to YAML allowlist file
-  --timeout int        Timeout per VM in seconds (default 120)
+  --timeout int        Per-VM timeout in seconds (default: 120)
 
-kernmirror mcp         Start MCP server on stdio
+kernmirror mcp         Start MCP server (stdio transport)
 kernmirror version     Print version
 ```
 
-### Exit codes
+**Exit codes:** `0` identical | `1` differences detected | `2` error
 
-| Code | Meaning |
-|---|---|
-| `0` | Identical behavior |
-| `1` | Behavioral differences detected |
-| `2` | Error (missing dependencies, invalid arguments, VM failure) |
+<br>
 
 ## Writing workloads
 
-A workload is any executable script that exercises the kernel behavior you care about. Keep it focused — the more syscalls it makes, the noisier the diff.
+A workload is any executable that exercises the kernel behavior under test. Effective workloads are **focused** (fewer syscalls = cleaner diff), **deterministic** (no randomness, no timers), and **fast** (seconds, not minutes).
 
 ```bash
 #!/bin/sh
-# probe.sh — test file operations and /proc behavior
 set -e
 uname -r
 cat /proc/version
-ls /tmp
-mkdir -p /tmp/kernmirror-test
-echo "data" > /tmp/kernmirror-test/file
-cat /tmp/kernmirror-test/file
-rm -rf /tmp/kernmirror-test
-echo "probe done"
+mkdir -p /tmp/km-test
+echo "data" > /tmp/km-test/file
+cat /tmp/km-test/file
+rm -rf /tmp/km-test
+echo "done"
 ```
 
-See [`examples/probe.sh`](examples/probe.sh) for a minimal example.
+See [`examples/`](examples/) for more workload templates and [`docs/usage.md`](docs/usage.md) for detailed guidance.
 
-## How it works
+<br>
 
-```
-  Kernel A (vmlinuz)          Kernel B (vmlinuz)
-         |                           |
-    virtme-ng boot              virtme-ng boot        (parallel, ~1.2s each)
-         |                           |
-    strace -f workload.sh       strace -f workload.sh
-         |                           |
-    trace.log + dmesg           trace.log + dmesg
-         |                           |
-         +------ Parse ------+------ Parse ------+
-                              |
-                        Normalize both
-                   (PIDs, timestamps, pointers)
-                              |
-                     Align by operation key
-                              |
-                   Classify differences
-              (contract_change, missing, added)
-                              |
-                      Apply allowlist
-                              |
-                     Emit structured report
-                       (JSON + text)
+## CI integration
+
+```yaml
+# .github/workflows/kernel-diff.yml
+- run: |
+    kernmirror compare \
+      --kernel-a ./kernels/baseline.vmlinuz \
+      --kernel-b ./kernels/patched.vmlinuz \
+      --workload ./tests/probe.sh \
+      --format json \
+      --allowlist ./allowlist.yaml > report.json
 ```
 
-For detailed design decisions, see [docs/architecture.md](docs/architecture.md).
+> **Note:** CI runners typically lack KVM. Use self-hosted runners with nested virtualization enabled.
+
+<br>
+
+## Architecture
+
+The pipeline has six stages, each isolated in its own package under `internal/`:
+
+| Stage | Package | Responsibility |
+|:---|:---|:---|
+| Boot | `vm` | Launch virtme-ng with strace, collect output |
+| Parse | `trace` | strace + dmesg text → structured events |
+| Normalize | `normalize` | Strip PIDs, timestamps, pointers, fd numbers |
+| Diff | `diff` | Align by operation key, classify deltas |
+| Filter | `allowlist` | Suppress known-benign differences via YAML rules |
+| Report | `report` | Render JSON (stdout) or text (stderr) |
+
+Both VMs boot in parallel via goroutines. The CLI and MCP server share the same orchestration function (`compare.Run`).
+
+For design rationale and tradeoffs, see [`docs/architecture.md`](docs/architecture.md).
+
+<br>
 
 ## Project status
 
-kernmirror is in **early development** (v0.x). The core pipeline works and is tested, but:
+kernmirror is in **early development**. The core pipeline is implemented and unit-tested, with the following caveats:
 
-- The normalizer needs tuning against real-world trace diversity
-- The same-kernel control test (comparing a kernel to itself must produce zero diffs) is the validation gate — if it fails, the normalizer is wrong
-- Only pre-built kernel images are supported (no building from source)
+- **Normalizer tuning.** The normalizer handles PIDs, timestamps, pointers, and fd numbers. Real-world strace output has more sources of nondeterminism (scheduling order, memory layout, timer resolution). The [same-kernel control test](scripts/integration-test.sh) — comparing a kernel to itself — is the validation gate.
+- **Pre-built images only.** kernmirror accepts vmlinuz files. Building kernels from source is out of scope for the MVP.
+- **Linux only.** Requires KVM, QEMU, and strace. No cross-platform support.
 
-Contributions and bug reports are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Contributors
+<br>
 
-- [Surya](https://github.com/iaintsurya) — creator and maintainer
-- [Claude](https://claude.ai) (Anthropic) — contributed to initial implementation and documentation
+## Documentation
+
+| Document | Description |
+|:---|:---|
+| [Architecture](docs/architecture.md) | Pipeline design, component responsibilities, design decisions |
+| [Usage guide](docs/usage.md) | Installation, workload authoring, allowlist format, CI setup, troubleshooting |
+| [Contributing](CONTRIBUTING.md) | Development setup, code style, areas where help is needed |
+| [Security](SECURITY.md) | Threat model and vulnerability reporting |
+
+<br>
 
 ## License
 
