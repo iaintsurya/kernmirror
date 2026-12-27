@@ -23,15 +23,21 @@ A kernel patch can change runtime behavior without crashing anything. A syscall 
 ```
 $ kernmirror compare --kernel-a vmlinuz-6.1 --kernel-b vmlinuz-6.2 --workload probe.sh
 
-Verdict: different
-Syscalls: 847 (A) / 849 (B)
+  Verdict:        different
+  Syscalls:       847 (A) / 849 (B)
+  Summary:        1 behavioral, 1 structural, 12 noise filtered, 1 dmesg
 
-Syscall differences (2):
-  [CONTRACT] openat(AT_FDCWD, "/proc/sys/vm/compact_unevictable_allowed"): returned 3 (A) vs -1/ENOENT (B)
-  [ADDED]   newfstatat(AT_FDCWD, "/proc/pressure/irq"): absent in A, present in B
+  Behavioral changes (1):
+    CONTRACT  openat(AT_FDCWD, "/proc/sys/vm/compact_unevictable")
+              A returned 3
+              B returned -1 ENOENT
 
-Dmesg differences (1):
-  [b_only] x86/split lock detection: #AC: crashing the kernel on kernel split_locks (warn)
+  Structural differences (1):
+    ADDED     newfstatat(AT_FDCWD, "/proc/pressure/irq")
+              in B only, returned 0
+
+  Dmesg differences (1):
+    b_only         [warn] x86/split lock detection: #AC: crashing the kernel...
 ```
 
 <br>
@@ -119,13 +125,16 @@ kernmirror compare \
 ```json
 {
   "verdict": "different",
+  "summary": "1 behavioral, 0 structural, 12 noise filtered, 0 dmesg",
   "syscall_differences": [
     {
       "type": "contract_change",
+      "severity": "high",
       "syscall": "openat",
       "args": "AT_FDCWD, \"/proc/sys/vm/compact_unevictable_allowed\", O_RDONLY",
       "return_a": 3,
       "return_b": -1,
+      "errno_a": "",
       "errno_b": "ENOENT",
       "op_key": "openat(AT_FDCWD, \"/proc/sys/vm/compact_unevictable_allowed\", O_RDONLY)"
     }

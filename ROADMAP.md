@@ -1,6 +1,6 @@
 # Roadmap
 
-## v0.1.2 — Current
+## v0.1.4 — Current
 
 ### Phase 1: Release and Validation Gate
 - [x] CLI with `compare`, `doctor`, `mcp`, `version` commands
@@ -9,7 +9,7 @@
 - [x] Same-kernel control test on real hardware (6/6 workloads pass)
 - [x] Cross-kernel differential test (omarchy 7.3.6 vs LTS 6.18.71)
 - [x] Record validation results in VALIDATION.md
-- [x] Tag v0.1.0, v0.1.1
+- [x] Tag v0.1.0 through v0.1.4
 - [x] GitHub Actions release workflow (tag push → binaries)
 - [x] `--verbose` flag for debugging
 

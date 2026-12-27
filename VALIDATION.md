@@ -128,3 +128,13 @@ done
 19. **Dmesg info filtering**: Info-level dmesg diffs filtered as noise for cross-kernel comparison (boot messages always differ between kernels)
 
 Final same-kernel control (v0.1.3): 6/6 workloads pass consistently.
+
+#### v0.1.4 — Audit fixes
+
+20. **Severity round-trip**: Added `UnmarshalJSON` so JSON reports can be deserialized back into Go structs without corrupting severity classification
+21. **DmesgDiff counts**: Removed `omitempty` from `count_a`/`count_b` — zero is a valid value
+22. **MCP version**: Server version now derived from `debug.ReadBuildInfo` instead of a hardcoded string
+23. **Dmesg parse errors**: `compare.Run` now returns dmesg parse errors instead of silently discarding them
+24. **Bracket parsing**: `splitArgs` now tracks `[`/`]` depth for correct argument splitting in syscalls with array args (e.g., `sendmsg`)
+
+Final same-kernel control (v0.1.4): 6/6 workloads pass consistently.
