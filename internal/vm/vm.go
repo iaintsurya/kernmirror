@@ -42,13 +42,13 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// vng --run takes a single command string; pass workload path as an argument
-	// to a shell to avoid injection from filenames containing shell metacharacters
-	cmd := exec.CommandContext(ctx, "vng",
-		"--run", "strace -f -e trace=all -o /tmp/trace.log -- sh \"$1\"; ec=$?; dmesg > /tmp/dmesg.log; cat /tmp/trace.log; echo '"+dmesgSeparator+"'; cat /tmp/dmesg.log; exit $ec",
-		"--", absWorkload,
-		"-k", absKernel,
+	// %q produces a Go-quoted string which is also valid POSIX shell double-quoting
+	script := fmt.Sprintf(
+		`strace -f -e trace=all -o /tmp/trace.log -- sh %q; ec=$?; dmesg > /tmp/dmesg.log; cat /tmp/trace.log; echo '%s'; cat /tmp/dmesg.log; exit $ec`,
+		absWorkload, dmesgSeparator,
 	)
+
+	cmd := exec.CommandContext(ctx, "vng", "--run", script, "-k", absKernel)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

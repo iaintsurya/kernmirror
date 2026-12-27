@@ -3,6 +3,7 @@ package compare
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -50,11 +51,15 @@ func Run(ctx context.Context, opts Options) (diff.DiffReport, error) {
 	resA := <-chA
 	resB := <-chB
 
-	if resA.err != nil {
-		return diff.DiffReport{}, fmt.Errorf("kernel A: %w", resA.err)
-	}
-	if resB.err != nil {
-		return diff.DiffReport{}, fmt.Errorf("kernel B: %w", resB.err)
+	if resA.err != nil || resB.err != nil {
+		var errs []error
+		if resA.err != nil {
+			errs = append(errs, fmt.Errorf("kernel A: %w", resA.err))
+		}
+		if resB.err != nil {
+			errs = append(errs, fmt.Errorf("kernel B: %w", resB.err))
+		}
+		return diff.DiffReport{}, errors.Join(errs...)
 	}
 
 	// parse traces

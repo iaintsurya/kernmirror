@@ -98,6 +98,28 @@ func TestParseMultipleEvents(t *testing.T) {
 	}
 }
 
+func TestParseArgsContainingReturnPattern(t *testing.T) {
+	input := `1234  0.000001 write(1, "result) = 0\n", 13) = 13
+`
+	events, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("got %d events, want 1 (args containing ') = ' must not break parsing)", len(events))
+	}
+	e := events[0]
+	if e.Name != "write" {
+		t.Errorf("Name = %q, want write", e.Name)
+	}
+	if e.Return != 13 {
+		t.Errorf("Return = %d, want 13", e.Return)
+	}
+	if e.Args != `1, "result) = 0\n", 13` {
+		t.Errorf("Args = %q, want args with embedded ') = '", e.Args)
+	}
+}
+
 func TestParseExitLine(t *testing.T) {
 	input := `100  0.000001 write(1, "hi", 2) = 2
 100  0.000002 +++ exited with 0 +++

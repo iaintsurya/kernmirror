@@ -17,14 +17,10 @@ type SyscallEvent struct {
 	Return    int
 	Errno     string
 	Signal    string
-	Raw       string
 }
 
-// complete line: 12345  0.000001 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
-// or with errno: 12345  0.000001 openat(AT_FDCWD, "/foo", O_RDONLY) = -1 ENOENT (No such file or directory)
-var lineRe = regexp.MustCompile(
-	`^(\d+)\s+([0-9.]+)\s+(\w+)\((.*)\)\s+=\s+(-?\d+|0x[0-9a-f]+|\?)(.*)$`,
-)
+// prefixRe matches PID + timestamp + syscall name at the start of a line
+var prefixRe = regexp.MustCompile(`^(\d+)\s+([0-9.]+)\s+(\w+)\(`)
 
 // unfinished: 12345  0.000001 read(3,  <unfinished ...>
 var unfinishedRe = regexp.MustCompile(
@@ -60,7 +56,7 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 	scanner.Buffer(make([]byte, 0, 1024*1024), 1024*1024)
 
 	var events []SyscallEvent
-	unfinished := map[int]*pending{} // pid -> pending
+	unfinished := map[int]*pending{}
 
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -75,7 +71,6 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 				PID:       pid,
 				Timestamp: ts,
 				Signal:    m[3],
-				Raw:       line,
 			})
 			continue
 		}
@@ -104,36 +99,31 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 			}
 			delete(unfinished, pid)
 
-			rest := m[4] // e.g. "data", 512) = 5
+			rest := m[4]
 			fullArgs := p.args + rest
 
-			// split on last ") = "
 			ev, err := parseCompleted(pid, p.timestamp, p.name, fullArgs)
 			if err != nil {
 				continue
 			}
-			ev.Raw = line
 			events = append(events, ev)
 			continue
 		}
 
-		if m := lineRe.FindStringSubmatch(line); m != nil {
+		// Parse complete lines using LastIndex instead of greedy regex,
+		// so args containing ") = " don't break parsing.
+		if m := prefixRe.FindStringSubmatch(line); m != nil {
 			pid, _ := strconv.Atoi(m[1])
 			ts, _ := strconv.ParseFloat(m[2], 64)
-			ret := parseReturn(m[5])
-			errno := ""
-			if em := errnoRe.FindStringSubmatch(m[6]); em != nil {
-				errno = em[1]
+			name := m[3]
+
+			// strip the matched prefix to get "args...) = ret..."
+			rest := line[len(m[0]):]
+			ev, err := parseCompleted(pid, ts, name, rest)
+			if err != nil {
+				continue
 			}
-			events = append(events, SyscallEvent{
-				PID:       pid,
-				Timestamp: ts,
-				Name:      m[3],
-				Args:      m[4],
-				Return:    ret,
-				Errno:     errno,
-				Raw:       line,
-			})
+			events = append(events, ev)
 			continue
 		}
 	}
@@ -142,13 +132,12 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 }
 
 func parseCompleted(pid int, ts float64, name, fullArgs string) (SyscallEvent, error) {
-	// find last ") = " to split args from return
 	idx := strings.LastIndex(fullArgs, ") = ")
 	if idx < 0 {
 		return SyscallEvent{}, fmt.Errorf("no return value found")
 	}
 	args := fullArgs[:idx]
-	retPart := fullArgs[idx+4:] // after ") = "
+	retPart := fullArgs[idx+4:]
 
 	parts := strings.Fields(retPart)
 	ret := 0
@@ -157,7 +146,11 @@ func parseCompleted(pid int, ts float64, name, fullArgs string) (SyscallEvent, e
 		ret = parseReturn(parts[0])
 	}
 	if len(parts) > 1 {
-		errno = parts[1]
+		if em := errnoRe.FindStringSubmatch(fullArgs[idx+4:]); em != nil {
+			errno = em[1]
+		} else {
+			errno = parts[1]
+		}
 	}
 
 	return SyscallEvent{

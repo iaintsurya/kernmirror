@@ -1,6 +1,8 @@
 package diff
 
 import (
+	"sort"
+
 	"github.com/iaintsurya/kernmirror/internal/normalize"
 	"github.com/iaintsurya/kernmirror/internal/trace"
 )
@@ -18,10 +20,10 @@ type SyscallDiff struct {
 	Type    DiffType `json:"type"`
 	Syscall string   `json:"syscall"`
 	Args    string   `json:"args"`
-	ReturnA int      `json:"return_a,omitempty"`
-	ReturnB int      `json:"return_b,omitempty"`
-	ErrnoA  string   `json:"errno_a,omitempty"`
-	ErrnoB  string   `json:"errno_b,omitempty"`
+	ReturnA int      `json:"return_a"`
+	ReturnB int      `json:"return_b"`
+	ErrnoA  string   `json:"errno_a"`
+	ErrnoB  string   `json:"errno_b"`
 	OpKey   string   `json:"op_key"`
 }
 
@@ -29,29 +31,31 @@ type DmesgDiff struct {
 	Type    DiffType `json:"type"`
 	Message string   `json:"message"`
 	Level   string   `json:"level"`
-	Side    string   `json:"side"` // "a_only" or "b_only"
+	Side    string   `json:"side"`  // "a_only" or "b_only"
+	CountA  int      `json:"count_a,omitempty"`
+	CountB  int      `json:"count_b,omitempty"`
 }
 
 type DiffReport struct {
-	Verdict          string        `json:"verdict"` // "identical", "different"
-	SyscallDiffs     []SyscallDiff `json:"syscall_differences"`
-	DmesgDiffs       []DmesgDiff   `json:"dmesg_differences"`
-	NoiseFiltered    int           `json:"noise_filtered"`
-	TotalSyscallsA   int           `json:"total_syscalls_a"`
-	TotalSyscallsB   int           `json:"total_syscalls_b"`
+	Verdict        string        `json:"verdict"` // "identical", "different"
+	SyscallDiffs   []SyscallDiff `json:"syscall_differences"`
+	DmesgDiffs     []DmesgDiff   `json:"dmesg_differences"`
+	NoiseFiltered  int           `json:"noise_filtered"`
+	TotalSyscallsA int           `json:"total_syscalls_a"`
+	TotalSyscallsB int           `json:"total_syscalls_b"`
 }
 
 func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry) DiffReport {
 	report := DiffReport{
 		TotalSyscallsA: len(a),
 		TotalSyscallsB: len(b),
+		SyscallDiffs:   []SyscallDiff{},
+		DmesgDiffs:     []DmesgDiff{},
 	}
 
-	// group events by OpKey
 	groupA := groupByOpKey(a)
 	groupB := groupByOpKey(b)
 
-	// find all unique keys
 	allKeys := map[string]bool{}
 	for k := range groupA {
 		allKeys[k] = true
@@ -60,12 +64,17 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 		allKeys[k] = true
 	}
 
-	for key := range allKeys {
+	sortedKeys := make([]string, 0, len(allKeys))
+	for k := range allKeys {
+		sortedKeys = append(sortedKeys, k)
+	}
+	sort.Strings(sortedKeys)
+
+	for _, key := range sortedKeys {
 		eventsA := groupA[key]
 		eventsB := groupB[key]
 
 		if len(eventsA) == 0 {
-			// added in B
 			for _, ev := range eventsB {
 				report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
 					Type:    AddedOperation,
@@ -80,7 +89,6 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 		}
 
 		if len(eventsB) == 0 {
-			// missing in B
 			for _, ev := range eventsA {
 				report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
 					Type:    MissingOperation,
@@ -94,7 +102,6 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 			continue
 		}
 
-		// compare paired events
 		minLen := len(eventsA)
 		if len(eventsB) < minLen {
 			minLen = len(eventsB)
@@ -117,7 +124,6 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 			}
 		}
 
-		// extra events in one side
 		for i := minLen; i < len(eventsA); i++ {
 			report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
 				Type:    MissingOperation,
@@ -140,29 +146,57 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 		}
 	}
 
-	// dmesg diff
-	dmesgSet := map[string]trace.DmesgEntry{}
+	// dmesg diff: count occurrences, not just presence
+	countsA := map[string]int{}
+	levelsA := map[string]string{}
 	for _, e := range dmesgA {
-		dmesgSet[e.Message] = e
+		countsA[e.Message]++
+		levelsA[e.Message] = e.Level
 	}
+	countsB := map[string]int{}
+	levelsB := map[string]string{}
 	for _, e := range dmesgB {
-		if _, ok := dmesgSet[e.Message]; ok {
-			delete(dmesgSet, e.Message) // present in both
-		} else {
-			report.DmesgDiffs = append(report.DmesgDiffs, DmesgDiff{
-				Type:    NewWarning,
-				Message: e.Message,
-				Level:   e.Level,
-				Side:    "b_only",
-			})
-		}
+		countsB[e.Message]++
+		levelsB[e.Message] = e.Level
 	}
-	for msg, e := range dmesgSet {
+
+	allMsgs := map[string]bool{}
+	for m := range countsA {
+		allMsgs[m] = true
+	}
+	for m := range countsB {
+		allMsgs[m] = true
+	}
+
+	sortedMsgs := make([]string, 0, len(allMsgs))
+	for m := range allMsgs {
+		sortedMsgs = append(sortedMsgs, m)
+	}
+	sort.Strings(sortedMsgs)
+
+	for _, msg := range sortedMsgs {
+		cA := countsA[msg]
+		cB := countsB[msg]
+		if cA == cB {
+			continue
+		}
+		level := levelsA[msg]
+		if level == "" {
+			level = levelsB[msg]
+		}
+		side := "b_only"
+		if cB == 0 {
+			side = "a_only"
+		} else if cA != 0 {
+			side = "count_changed"
+		}
 		report.DmesgDiffs = append(report.DmesgDiffs, DmesgDiff{
 			Type:    NewWarning,
 			Message: msg,
-			Level:   e.Level,
-			Side:    "a_only",
+			Level:   level,
+			Side:    side,
+			CountA:  cA,
+			CountB:  cB,
 		})
 	}
 
@@ -179,7 +213,7 @@ func groupByOpKey(events []normalize.NormalizedEvent) map[string][]normalize.Nor
 	m := map[string][]normalize.NormalizedEvent{}
 	for _, e := range events {
 		if e.Signal != "" {
-			continue // skip signals for syscall comparison
+			continue
 		}
 		m[e.OpKey] = append(m[e.OpKey], e)
 	}
