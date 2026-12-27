@@ -187,7 +187,7 @@ kernmirror mcp    # starts on stdio
 }
 ```
 
-The server exposes a single tool, `compare_kernels`, with the same parameters as the CLI.
+The server exposes a single tool, `compare_kernels`, accepting `kernel_a`, `kernel_b`, `workload` (required), plus optional `allowlist` and `timeout`.
 
 <br>
 

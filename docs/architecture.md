@@ -82,7 +82,16 @@ The core of correctness. Implements 20 normalization rules covering PIDs, timest
 
 ### `internal/diff` — Diff engine
 
-Aligns normalized events by **operation key** (`syscall_name(normalized_args)`) and classifies differences:
+Two-pass engine:
+
+1. **Exact match**: aligns events by **operation key** (`syscall_name(normalized_args)`). Same key, different return/errno → `contract_change`.
+2. **Coarse match**: unmatched events are grouped by syscall name + return/errno. If A has `mmap(NULL, 2239312) = 0` and B has `mmap(NULL, 2244408) = 0`, the coarse pass absorbs both as structural noise (same syscall, same result, different args).
+
+Remaining unmatched events become `missing_operation` (A only) or `added_operation` (B only).
+
+Each diff is classified by severity:
+- **high** (behavioral): the syscall returned an error in one kernel but not the other
+- **low** (structural): same return value, different arguments or count
 
 | Classification | Meaning |
 |---|---|
@@ -90,6 +99,8 @@ Aligns normalized events by **operation key** (`syscall_name(normalized_args)`) 
 | `missing_operation` | Present in kernel A, absent in kernel B |
 | `added_operation` | Absent in kernel A, present in kernel B |
 | `new_warning` | Dmesg warning present in only one kernel |
+
+Dmesg diffs at info level are filtered as noise — boot messages always differ between kernel versions.
 
 ### `internal/allowlist` — Noise filtering
 

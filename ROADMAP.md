@@ -7,7 +7,7 @@
 - [x] `doctor` subcommand with version detection for all prerequisites
 - [x] goreleaser config for Linux amd64/arm64 binaries
 - [x] Same-kernel control test on real hardware (6/6 workloads pass)
-- [x] Cross-kernel differential test (omarchy 7.3.6 vs LTS 6.18.71)
+- [x] Cross-kernel differential test (omarchy 7.3.6 vs LTS 6.18.66)
 - [x] Record validation results in VALIDATION.md
 - [x] Tag v0.1.0 through v0.1.4
 - [x] GitHub Actions release workflow (tag push → binaries)
@@ -20,7 +20,7 @@
 - [x] Golden trace test suite (basic, multiline, multi-pid, errno)
 - [x] Same-kernel pipeline test in Go test suite
 - [x] Multi-fd syscall normalization (dup2, sendfile, splice, etc.)
-- [x] 16 normalization rules documented in docs/normalization.md
+- [x] 20 normalization rules documented in docs/normalization.md
 - [x] Netlink PID normalization
 - [x] Network buffer normalization (recvmsg, sendmsg, etc.)
 
