@@ -1,15 +1,11 @@
+<h1 align="center">kernmirror</h1>
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/kern-mirror-white?style=for-the-badge&labelColor=0d1117&color=58a6ff">
-    <img alt="kernmirror" src="https://img.shields.io/badge/kern-mirror-black?style=for-the-badge&labelColor=f6f8fa&color=24292f">
-  </picture>
-  <br><br>
   <strong>Detect behavioral regressions between Linux kernel versions.<br>No crashes required.</strong>
   <br><br>
   <a href="https://github.com/iaintsurya/kernmirror/actions/workflows/ci.yml"><img src="https://github.com/iaintsurya/kernmirror/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/iaintsurya/kernmirror/releases/tag/v0.1.4"><img src="https://img.shields.io/badge/release-v0.1.4-2ea043" alt="Release v0.1.4"></a>
+  <a href="https://github.com/iaintsurya/kernmirror/releases/latest"><img src="https://badgen.net/github/release/iaintsurya/kernmirror?color=green" alt="Release"></a>
   <a href="https://pkg.go.dev/github.com/iaintsurya/kernmirror"><img src="https://pkg.go.dev/badge/github.com/iaintsurya/kernmirror.svg" alt="Go Reference"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License"></a>
+  <a href="LICENSE"><img src="https://badgen.net/badge/license/Apache--2.0/blue" alt="License"></a>
 </p>
 
 <br>
