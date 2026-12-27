@@ -19,27 +19,27 @@ type SyscallEvent struct {
 	Signal    string
 }
 
-// prefixRe matches PID + timestamp + syscall name at the start of a line
-var prefixRe = regexp.MustCompile(`^(\d+)\s+([0-9.]+)\s+(\w+)\(`)
+// prefixRe matches PID + optional timestamp + syscall name at the start of a line
+var prefixRe = regexp.MustCompile(`^(\d+)\s+(?:([0-9.]+)\s+)?(\w+)\(`)
 
-// unfinished: 12345  0.000001 read(3,  <unfinished ...>
+// unfinished: 12345  [0.000001] read(3,  <unfinished ...>
 var unfinishedRe = regexp.MustCompile(
-	`^(\d+)\s+([0-9.]+)\s+(\w+)\((.*)<unfinished \.\.\.>$`,
+	`^(\d+)\s+(?:([0-9.]+)\s+)?(\w+)\((.*)<unfinished \.\.\.>$`,
 )
 
-// resumed: 12345  0.000001 <... read resumed>"data", 512) = 5
+// resumed: 12345  [0.000001] <... read resumed>"data", 512) = 5
 var resumedRe = regexp.MustCompile(
-	`^(\d+)\s+([0-9.]+)\s+<\.\.\.\s+(\w+)\s+resumed>(.*)$`,
+	`^(\d+)\s+(?:([0-9.]+)\s+)?<\.\.\.\s+(\w+)\s+resumed>(.*)$`,
 )
 
-// signal: 12345  0.000001 --- SIGCHLD {si_signo=SIGCHLD, ...} ---
+// signal: 12345  [0.000001] --- SIGCHLD {si_signo=SIGCHLD, ...} ---
 var signalRe = regexp.MustCompile(
-	`^(\d+)\s+([0-9.]+)\s+---\s+(\w+)\s+.*---$`,
+	`^(\d+)\s+(?:([0-9.]+)\s+)?---\s+(\w+)\s+.*---$`,
 )
 
-// exit: 12345  0.000001 +++ exited with 0 +++
+// exit: 12345  [0.000001] +++ exited with 0 +++
 var exitRe = regexp.MustCompile(
-	`^(\d+)\s+([0-9.]+)\s+\+\+\+\s+exited with (\d+)\s+\+\+\+$`,
+	`^(\d+)\s+(?:([0-9.]+)\s+)?\+\+\+\s+exited with (\d+)\s+\+\+\+$`,
 )
 
 var errnoRe = regexp.MustCompile(`\s+(\w+)\s+\(.*\)$`)
@@ -66,7 +66,7 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 
 		if m := signalRe.FindStringSubmatch(line); m != nil {
 			pid, _ := strconv.Atoi(m[1])
-			ts, _ := strconv.ParseFloat(m[2], 64)
+			ts, _ := parseOptionalTS(m[2])
 			events = append(events, SyscallEvent{
 				PID:       pid,
 				Timestamp: ts,
@@ -81,7 +81,7 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 
 		if m := unfinishedRe.FindStringSubmatch(line); m != nil {
 			pid, _ := strconv.Atoi(m[1])
-			ts, _ := strconv.ParseFloat(m[2], 64)
+			ts, _ := parseOptionalTS(m[2])
 			unfinished[pid] = &pending{
 				pid:       pid,
 				timestamp: ts,
@@ -93,6 +93,7 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 
 		if m := resumedRe.FindStringSubmatch(line); m != nil {
 			pid, _ := strconv.Atoi(m[1])
+			_ = m[2] // optional timestamp, unused (taken from unfinished)
 			p, ok := unfinished[pid]
 			if !ok {
 				continue
@@ -114,7 +115,7 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 		// so args containing ") = " don't break parsing.
 		if m := prefixRe.FindStringSubmatch(line); m != nil {
 			pid, _ := strconv.Atoi(m[1])
-			ts, _ := strconv.ParseFloat(m[2], 64)
+			ts, _ := parseOptionalTS(m[2])
 			name := m[3]
 
 			// strip the matched prefix to get "args...) = ret..."
@@ -161,6 +162,13 @@ func parseCompleted(pid int, ts float64, name, fullArgs string) (SyscallEvent, e
 		Return:    ret,
 		Errno:     errno,
 	}, nil
+}
+
+func parseOptionalTS(s string) (float64, error) {
+	if s == "" {
+		return 0, nil
+	}
+	return strconv.ParseFloat(s, 64)
 }
 
 func parseReturn(s string) int {

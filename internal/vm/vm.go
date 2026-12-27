@@ -42,13 +42,13 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// %q produces a Go-quoted string which is also valid POSIX shell double-quoting
+	// vng --run <kernel> boots the kernel; --exec <cmd> runs a command inside and exits
 	script := fmt.Sprintf(
 		`strace -f -e trace=all -o /tmp/trace.log -- sh %q; ec=$?; dmesg > /tmp/dmesg.log; cat /tmp/trace.log; echo '%s'; cat /tmp/dmesg.log; exit $ec`,
 		absWorkload, dmesgSeparator,
 	)
 
-	cmd := exec.CommandContext(ctx, "vng", "--run", script, "-k", absKernel)
+	cmd := exec.CommandContext(ctx, "vng", "--run", absKernel, "--exec", script)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

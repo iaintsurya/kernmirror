@@ -124,25 +124,36 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 			}
 		}
 
+		// Count mismatches for the same OpKey are scheduling noise, not
+		// behavioral changes. Only flag extras if the return/errno pattern
+		// differs from the matched pairs.
 		for i := minLen; i < len(eventsA); i++ {
-			report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
-				Type:    MissingOperation,
-				Syscall: eventsA[i].Name,
-				Args:    eventsA[i].Args,
-				ReturnA: eventsA[i].Return,
-				ErrnoA:  eventsA[i].Errno,
-				OpKey:   key,
-			})
+			if hasContractDiff(eventsA[i], eventsB, minLen) {
+				report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
+					Type:    MissingOperation,
+					Syscall: eventsA[i].Name,
+					Args:    eventsA[i].Args,
+					ReturnA: eventsA[i].Return,
+					ErrnoA:  eventsA[i].Errno,
+					OpKey:   key,
+				})
+			} else {
+				report.NoiseFiltered++
+			}
 		}
 		for i := minLen; i < len(eventsB); i++ {
-			report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
-				Type:    AddedOperation,
-				Syscall: eventsB[i].Name,
-				Args:    eventsB[i].Args,
-				ReturnB: eventsB[i].Return,
-				ErrnoB:  eventsB[i].Errno,
-				OpKey:   key,
-			})
+			if hasContractDiff(eventsB[i], eventsA, minLen) {
+				report.SyscallDiffs = append(report.SyscallDiffs, SyscallDiff{
+					Type:    AddedOperation,
+					Syscall: eventsB[i].Name,
+					Args:    eventsB[i].Args,
+					ReturnB: eventsB[i].Return,
+					ErrnoB:  eventsB[i].Errno,
+					OpKey:   key,
+				})
+			} else {
+				report.NoiseFiltered++
+			}
 		}
 	}
 
@@ -207,6 +218,20 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 	}
 
 	return report
+}
+
+// hasContractDiff checks if an extra event's return/errno differs from the
+// pattern seen in the matched pairs on the other side.
+func hasContractDiff(extra normalize.NormalizedEvent, otherSide []normalize.NormalizedEvent, matchedCount int) bool {
+	if matchedCount == 0 {
+		return true
+	}
+	for i := 0; i < matchedCount && i < len(otherSide); i++ {
+		if extra.Return == otherSide[i].Return && extra.Errno == otherSide[i].Errno {
+			return false
+		}
+	}
+	return true
 }
 
 func groupByOpKey(events []normalize.NormalizedEvent) map[string][]normalize.NormalizedEvent {

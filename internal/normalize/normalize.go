@@ -10,6 +10,90 @@ import (
 
 var ptrRe = regexp.MustCompile(`0x[0-9a-f]{6,}`)
 
+// syscalls whose return values are nondeterministic (PIDs, addresses, byte counts, etc.)
+var nondeterministicReturnSyscalls = map[string]bool{
+	"clone":    true,
+	"clone3":   true,
+	"fork":     true,
+	"vfork":    true,
+	"wait4":    true,
+	"waitpid":  true,
+	"mmap":     true,
+	"mremap":   true,
+	"brk":      true,
+	"sbrk":     true,
+	"read":     true,
+	"write":    true,
+	"pread64":  true,
+	"pwrite64": true,
+	"getrandom": true,
+	"openat":    true,
+	"open":      true,
+	"socket":    true,
+	"accept":    true,
+	"accept4":   true,
+	"dup":       true,
+	"pipe2":     true,
+	"epoll_create1": true,
+}
+
+// syscalls whose args contain nondeterministic data (random bytes, buffers, system state)
+var nondeterministicArgsSyscalls = map[string]bool{
+	"getrandom": true,
+	"read":      true,
+	"write":     true,
+	"pread64":   true,
+	"pwrite64":  true,
+	"sysinfo":   true,
+	"getrusage": true,
+}
+
+// syscalls whose args contain timestamps or other per-boot varying values
+var timeArgsSyscalls = map[string]bool{
+	"gettimeofday":    true,
+	"clock_gettime":   true,
+	"clock_getres":    true,
+	"clock_nanosleep": true,
+	"nanosleep":       true,
+	"time":            true,
+}
+
+// syscalls that vary in count per boot due to scheduling
+var skipCountSyscalls = map[string]bool{
+	"set_robust_list":   true,
+	"set_tid_address":   true,
+	"rseq":              true,
+	"arch_prctl":        true,
+	"futex":             true,
+	"sched_getaffinity": true,
+}
+
+var escapedBytesRe = regexp.MustCompile(`"(?:\\x[0-9a-f]{2}|\\[0-9]{1,3})+"`)
+var largeDec = regexp.MustCompile(`\b1[3-4]\d{13,}\b`)
+var structValRe = regexp.MustCompile(`\{[^}]*\}`)
+// matches temp paths: /tmp/tmp.XXX, /tmp/tmpXXX, /tmp/XXX (6+ random alphanum with optional underscores)
+var tmpPathRe = regexp.MustCompile(`/tmp/(?:tmp[.A-Za-z0-9_]+|[a-z0-9_]{6,})`)
+
+// only match strace truncated buffer output: "content"...
+var quotedStrRe = regexp.MustCompile(`"[^"]*"\.\.\.'?`)
+var bufLenRe = regexp.MustCompile(`"<buf>", \d+`)
+var rlimitRe = regexp.MustCompile(`rlim_cur=\d+, rlim_max=\d+`)
+var tvRe = regexp.MustCompile(`tv_sec=\d+, tv_usec=\d+`)
+var tsRe = regexp.MustCompile(`tv_sec=\d+, tv_nsec=\d+`)
+
+// dmesg patterns that contain per-boot variable data — normalize to stable form
+var dmesgNoisePats = []*regexp.Regexp{
+	regexp.MustCompile(`Memory: \d+K/\d+K available \(\d+K kernel code, \d+K rwdata, \d+K rodata, \d+K init, \d+K bss, \d+K reserved, \d+K cma-reserved\)`),
+	regexp.MustCompile(`audit: type=\d+ audit\([0-9.]+:\d+\):`),
+	regexp.MustCompile(`clocksource: CPU\d+\s+\d+ < CPU\d+\s+\d+ \(cycles\)`),
+	regexp.MustCompile(`kvm-clock: using sched offset of \d+ cycles`),
+	regexp.MustCompile(`random: crng init done`),
+	regexp.MustCompile(`tsc: Refined TSC clocksource calibration: \d+\.\d+ MHz`),
+	regexp.MustCompile(`clocksource: Marking .* unstable`),
+	regexp.MustCompile(`clocksource: Watchdog .* timed out`),
+	regexp.MustCompile(`tsc: Marking TSC unstable`),
+}
+
 type NormalizedEvent struct {
 	LogicalPID int
 	Name       string
@@ -48,14 +132,26 @@ func Normalize(events []trace.SyscallEvent) []NormalizedEvent {
 			continue
 		}
 
+		if skipCountSyscalls[ev.Name] {
+			continue
+		}
+
 		lpid := mapPID(pidMap, ev.PID, &nextPID)
 		args := normalizeArgs(ev.Name, ev.Args)
+		ret := ev.Return
+
+		if nondeterministicReturnSyscalls[ev.Name] && ev.Errno == "" {
+			ret = 0
+		}
+
+		// normalize large decimal addresses in return (mmap returns as decimal)
+		args = largeDec.ReplaceAllString(args, "<addr>")
 
 		n := NormalizedEvent{
 			LogicalPID: lpid,
 			Name:       ev.Name,
 			Args:       args,
-			Return:     ev.Return,
+			Return:     ret,
 			Errno:      ev.Errno,
 			OpKey:      ev.Name + "(" + args + ")",
 		}
@@ -65,14 +161,26 @@ func Normalize(events []trace.SyscallEvent) []NormalizedEvent {
 	return out
 }
 
-// NormalizeDmesg strips timestamps for stable comparison.
+// NormalizeDmesg strips timestamps and filters per-boot noise for stable comparison.
 func NormalizeDmesg(entries []trace.DmesgEntry) []trace.DmesgEntry {
-	out := make([]trace.DmesgEntry, len(entries))
-	copy(out, entries)
-	for i := range out {
-		out[i].Timestamp = 0
+	var out []trace.DmesgEntry
+	for _, e := range entries {
+		e.Timestamp = 0
+		if isDmesgNoise(e.Message) {
+			continue
+		}
+		out = append(out, e)
 	}
 	return out
+}
+
+func isDmesgNoise(msg string) bool {
+	for _, pat := range dmesgNoisePats {
+		if pat.MatchString(msg) {
+			return true
+		}
+	}
+	return false
 }
 
 func mapPID(m map[int]int, pid int, next *int) int {
@@ -87,6 +195,21 @@ func mapPID(m map[int]int, pid int, next *int) int {
 
 func normalizeArgs(syscall, args string) string {
 	s := ptrRe.ReplaceAllString(args, "<ptr>")
+	s = tmpPathRe.ReplaceAllString(s, "/tmp/<tmpfile>")
+	s = rlimitRe.ReplaceAllString(s, "rlim_cur=<n>, rlim_max=<n>")
+	s = tvRe.ReplaceAllString(s, "tv_sec=<t>, tv_usec=<t>")
+	s = tsRe.ReplaceAllString(s, "tv_sec=<t>, tv_nsec=<t>")
+
+	if nondeterministicArgsSyscalls[syscall] {
+		s = escapedBytesRe.ReplaceAllString(s, `"<data>"`)
+		s = structValRe.ReplaceAllString(s, "<struct>")
+		s = quotedStrRe.ReplaceAllString(s, `"<buf>"`)
+		s = bufLenRe.ReplaceAllString(s, `"<buf>", <len>`)
+	}
+
+	if timeArgsSyscalls[syscall] {
+		s = structValRe.ReplaceAllString(s, "<time>")
+	}
 
 	fdPositions, isMultiFD := multiFDSyscalls[syscall]
 	if isMultiFD {
