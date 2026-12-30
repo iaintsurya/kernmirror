@@ -106,3 +106,13 @@ func TestIdenticalTracesNormalizeIdentically(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizePIDReturns(t *testing.T) {
+	for _, name := range []string{"getpid", "getppid", "getpgrp", "gettid", "setsid"} {
+		a := Normalize([]trace.SyscallEvent{{PID: 1, Name: name, Return: 216}})
+		b := Normalize([]trace.SyscallEvent{{PID: 1, Name: name, Return: 214}})
+		if a[0].Return != b[0].Return {
+			t.Errorf("%s: PID return not normalized: %d vs %d", name, a[0].Return, b[0].Return)
+		}
+	}
+}

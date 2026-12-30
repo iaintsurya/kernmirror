@@ -15,7 +15,7 @@ between boots. This document lists every known noise source and its rule.
 | 6 | Stdin/stdout/stderr | FDs 0, 1, 2 are preserved (they are stable across boots) | `write(1, ...)` stays |
 | 7 | Exit lines | `+++ exited with N +++` lines are discarded | — |
 | 8 | Signal lines | Grouped by signal name; count differences reported | `--- SIGCHLD {...} ---` |
-| 9 | Nondeterministic returns | clone/fork/wait4/mmap/brk/openat/socket return values zeroed | `clone() = 1234` → `clone() = 0` |
+| 9 | Nondeterministic returns | clone/fork/wait4/getpid-family/mmap/brk/openat/socket return values zeroed | `clone() = 1234` → `clone() = 0` |
 | 10 | ASLR addresses | Large decimal addresses (>100000) in args replaced with `<addr>` | `4194304` → `<addr>` |
 | 11 | Random data | Escaped byte sequences in getrandom/read/write normalized to `<data>` | `\x1a\xf3...` → `<data>` |
 | 12 | Time structs | tv_sec/tv_usec and tv_sec/tv_nsec pairs replaced with stable tokens | `{tv_sec=1234, tv_usec=5678}` → `<time>` |

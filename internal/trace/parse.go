@@ -42,6 +42,9 @@ var exitRe = regexp.MustCompile(
 	`^(\d+)\s+(?:([0-9.]+)\s+)?\+\+\+\s+exited with (\d+)\s+\+\+\+$`,
 )
 
+// greedy, so it splits at the last ") = "; strace pads short calls with extra spaces before "="
+var returnRe = regexp.MustCompile(`^(.*)\)\s+= (.*)$`)
+
 var errnoRe = regexp.MustCompile(`\s+(\w+)\s+\(.*\)$`)
 
 type pending struct {
@@ -111,7 +114,7 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 			continue
 		}
 
-		// Parse complete lines using LastIndex instead of greedy regex,
+		// Parse complete lines by splitting at the last ") = ",
 		// so args containing ") = " don't break parsing.
 		if m := prefixRe.FindStringSubmatch(line); m != nil {
 			pid, _ := strconv.Atoi(m[1])
@@ -133,12 +136,11 @@ func Parse(r io.Reader) ([]SyscallEvent, error) {
 }
 
 func parseCompleted(pid int, ts float64, name, fullArgs string) (SyscallEvent, error) {
-	idx := strings.LastIndex(fullArgs, ") = ")
-	if idx < 0 {
+	m := returnRe.FindStringSubmatch(fullArgs)
+	if m == nil {
 		return SyscallEvent{}, fmt.Errorf("no return value found")
 	}
-	args := fullArgs[:idx]
-	retPart := fullArgs[idx+4:]
+	args, retPart := m[1], m[2]
 
 	parts := strings.Fields(retPart)
 	ret := 0
@@ -147,7 +149,7 @@ func parseCompleted(pid int, ts float64, name, fullArgs string) (SyscallEvent, e
 		ret = parseReturn(parts[0])
 	}
 	if len(parts) > 1 {
-		if em := errnoRe.FindStringSubmatch(fullArgs[idx+4:]); em != nil {
+		if em := errnoRe.FindStringSubmatch(retPart); em != nil {
 			errno = em[1]
 		} else {
 			errno = parts[1]

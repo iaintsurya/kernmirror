@@ -132,3 +132,16 @@ func TestParseExitLine(t *testing.T) {
 		t.Fatalf("got %d events, want 1 (exit lines should be skipped)", len(events))
 	}
 }
+
+func TestParsePaddedShortCall(t *testing.T) {
+	events, err := Parse(strings.NewReader("219   unshare(CLONE_NEWUSER)            = 0\n219   close(9)                          = -1 EBADF (Bad file descriptor)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 {
+		t.Fatalf("got %d events, want 2", len(events))
+	}
+	if events[0].Args != "CLONE_NEWUSER" || events[0].Return != 0 || events[1].Errno != "EBADF" {
+		t.Errorf("events = %+v", events)
+	}
+}
