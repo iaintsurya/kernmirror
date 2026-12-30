@@ -12,28 +12,35 @@ var ptrRe = regexp.MustCompile(`0x[0-9a-f]{6,}`)
 
 // syscalls whose return values are nondeterministic (PIDs, addresses, byte counts, etc.)
 var nondeterministicReturnSyscalls = map[string]bool{
-	"clone":    true,
-	"clone3":   true,
-	"fork":     true,
-	"vfork":    true,
-	"wait4":    true,
-	"waitpid":  true,
-	"mmap":     true,
-	"mremap":   true,
-	"brk":      true,
-	"sbrk":     true,
-	"read":     true,
-	"write":    true,
-	"pread64":  true,
-	"pwrite64": true,
-	"getrandom": true,
-	"openat":    true,
-	"open":      true,
-	"socket":    true,
-	"accept":    true,
-	"accept4":   true,
-	"dup":       true,
-	"pipe2":     true,
+	"clone":         true,
+	"clone3":        true,
+	"fork":          true,
+	"vfork":         true,
+	"wait4":         true,
+	"getpid":        true,
+	"getppid":       true,
+	"getpgrp":       true,
+	"getpgid":       true,
+	"getsid":        true,
+	"gettid":        true,
+	"setsid":        true,
+	"waitpid":       true,
+	"mmap":          true,
+	"mremap":        true,
+	"brk":           true,
+	"sbrk":          true,
+	"read":          true,
+	"write":         true,
+	"pread64":       true,
+	"pwrite64":      true,
+	"getrandom":     true,
+	"openat":        true,
+	"open":          true,
+	"socket":        true,
+	"accept":        true,
+	"accept4":       true,
+	"dup":           true,
+	"pipe2":         true,
 	"epoll_create1": true,
 }
 
@@ -75,6 +82,7 @@ var skipCountSyscalls = map[string]bool{
 var escapedBytesRe = regexp.MustCompile(`"(?:\\x[0-9a-f]{2}|\\[0-9]{1,3})+"`)
 var largeDec = regexp.MustCompile(`\b1[3-4]\d{13,}\b`)
 var structValRe = regexp.MustCompile(`\{[^}]*\}`)
+
 // matches temp paths: /tmp/tmp.XXX, /tmp/tmpXXX, /tmp/XXX (6+ random alphanum with optional underscores)
 var tmpPathRe = regexp.MustCompile(`/tmp/(?:tmp[.A-Za-z0-9_]+|[a-z0-9_]{6,})`)
 
