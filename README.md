@@ -187,7 +187,10 @@ kernmirror mcp    # starts on stdio
 }
 ```
 
-The server exposes a single tool, `compare_kernels`, accepting `kernel_a`, `kernel_b`, `workload` (required), plus optional `allowlist` and `timeout`.
+The server exposes two tools:
+
+- `compare_kernels`: `kernel_a`, `kernel_b`, `workload` (required), plus optional `allowlist` and `timeout`. Returns the behavioral diff.
+- `trace_kernel`: `kernel`, `workload` (required), plus optional `syscalls` (names to keep) and `timeout`. Boots one kernel and returns its exit code and syscall trace.
 
 <br>
 

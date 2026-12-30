@@ -116,7 +116,7 @@ Exit code encodes the verdict: 0 = identical, 1 = different, 2 = error.
 
 ### `internal/mcp` — MCP server
 
-Wraps `compare.Run()` as an MCP tool using the [official Go MCP SDK](https://github.com/modelcontextprotocol/go-sdk). Runs on stdio transport. Exposes one tool: `compare_kernels`.
+Wraps `compare.Run()` and `vm.Boot()` as MCP tools using the [official Go MCP SDK](https://github.com/modelcontextprotocol/go-sdk). Runs on stdio transport. Exposes two tools: `compare_kernels` and `trace_kernel`.
 
 ## Design decisions
 

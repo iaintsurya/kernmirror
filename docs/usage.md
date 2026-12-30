@@ -166,11 +166,19 @@ Exit code 0 if all checks pass, 1 if any prerequisite is missing.
 
 Starts an MCP server on stdio. Use this to integrate kernmirror with AI agents.
 
-The server exposes one tool: `compare_kernels` with parameters:
+The server exposes two tools.
+
+`compare_kernels` returns the behavioral diff between two kernels:
 - `kernel_a` (string, required): path to first kernel
 - `kernel_b` (string, required): path to second kernel
 - `workload` (string, required): path to workload script
 - `allowlist` (string, optional): path to YAML allowlist
+- `timeout` (number, optional): timeout in seconds
+
+`trace_kernel` boots one kernel and returns its exit code and syscall trace:
+- `kernel` (string, required): path to the kernel
+- `workload` (string, required): path to workload script
+- `syscalls` (array of strings, optional): only return these syscalls
 - `timeout` (number, optional): timeout in seconds
 
 #### Claude Desktop configuration
