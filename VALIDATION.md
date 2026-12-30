@@ -138,3 +138,17 @@ Final same-kernel control (v0.1.3): 6/6 workloads pass consistently.
 24. **Bracket parsing**: `splitArgs` now tracks `[`/`]` depth for correct argument splitting in syscalls with array args (e.g., `sendmsg`)
 
 Final same-kernel control (v0.1.4): 6/6 workloads pass consistently.
+
+### 2026-12-30: parser fix for padded short syscalls
+
+strace pads short calls with spaces before `=`. The parser required exactly one
+space, so those calls were silently dropped from every trace. After the fix, on
+the same hardware:
+
+- Same-kernel control test: 6/6 workloads identical, 2 consecutive runs.
+- Cross-kernel (`7.3.6-11-omarchy` vs `6.18.66-1-lts`): `net-sock.sh` still
+  reports 3 behavioral and 2 structural differences.
+- `probe.sh` is now `identical`. Its earlier "1 structural (uname output)" was
+  caused by this bug: the LTS `write(1, "6.18.66-1-lts\n", 14)` line was padded
+  and dropped, so only one side was seen. Text-only output changes with the same
+  syscall and error result are filtered as noise by design.
