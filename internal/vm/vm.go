@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"time"
 )
 
@@ -49,6 +50,10 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 	)
 
 	cmd := exec.CommandContext(ctx, "vng", "--run", absKernel, "--exec", script)
+	// vng starts QEMU as a child, so stop the whole process group or the VM outlives the timeout
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -61,11 +66,15 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 		return nil, fmt.Errorf("vng: %w\nstderr: %s", err, stderr.String())
 	}
 
-	parts := bytes.SplitN(stdout.Bytes(), []byte(dmesgSeparator+"\n"), 2)
-	traceData := parts[0]
-	var dmesgData []byte
-	if len(parts) > 1 {
-		dmesgData = parts[1]
+	traceData, dmesgData, finished := splitOutput(stdout.Bytes())
+	if !finished {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("workload did not finish within %s", timeout)
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("VM stopped before the workload finished (vng exit code %d)\nstderr: %s", exitCode, stderr.String())
 	}
 
 	return &Result{
@@ -73,6 +82,12 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 		DmesgData: dmesgData,
 		ExitCode:  exitCode,
 	}, nil
+}
+
+// splitOutput separates the trace from dmesg. The separator is printed after the
+// workload ends, so without it the VM failed to boot, crashed or timed out.
+func splitOutput(stdout []byte) (traceData, dmesgData []byte, finished bool) {
+	return bytes.Cut(stdout, []byte(dmesgSeparator+"\n"))
 }
 
 func checkPrereqs() error {

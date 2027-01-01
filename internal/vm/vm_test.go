@@ -1,7 +1,6 @@
 package vm
 
 import (
-	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -22,24 +21,14 @@ func TestBootRejectsNonexistentWorkload(t *testing.T) {
 	}
 }
 
-func TestDmesgSeparatorParsing(t *testing.T) {
-	raw := []byte("trace line 1\ntrace line 2\n" + dmesgSeparator + "\ndmesg line 1\ndmesg line 2\n")
-	parts := bytes.SplitN(raw, []byte(dmesgSeparator+"\n"), 2)
-	if len(parts) != 2 {
-		t.Fatalf("expected 2 parts, got %d", len(parts))
+func TestSplitOutputNeedsTheSeparator(t *testing.T) {
+	traceData, dmesgData, finished := splitOutput([]byte("trace\n" + dmesgSeparator + "\ndmesg\n"))
+	if !finished || string(traceData) != "trace\n" || string(dmesgData) != "dmesg\n" {
+		t.Errorf("got %q, %q, %v", traceData, dmesgData, finished)
 	}
-	if string(parts[0]) != "trace line 1\ntrace line 2\n" {
-		t.Errorf("trace = %q", parts[0])
-	}
-	if string(parts[1]) != "dmesg line 1\ndmesg line 2\n" {
-		t.Errorf("dmesg = %q", parts[1])
-	}
-}
-
-func TestDmesgSeparatorMissing(t *testing.T) {
-	raw := []byte("trace only output\n")
-	parts := bytes.SplitN(raw, []byte(dmesgSeparator+"\n"), 2)
-	if len(parts) != 1 {
-		t.Fatalf("expected 1 part when separator missing, got %d", len(parts))
+	for _, out := range []string{"", "half a trace\n"} {
+		if _, _, finished := splitOutput([]byte(out)); finished {
+			t.Errorf("output %q counted as finished", out)
+		}
 	}
 }
