@@ -58,7 +58,7 @@ type DmesgDiff struct {
 	Type    DiffType `json:"type"`
 	Message string   `json:"message"`
 	Level   string   `json:"level"`
-	Side    string   `json:"side"`  // "a_only" or "b_only"
+	Side    string   `json:"side"` // "a_only" or "b_only"
 	CountA  int      `json:"count_a"`
 	CountB  int      `json:"count_b"`
 }
