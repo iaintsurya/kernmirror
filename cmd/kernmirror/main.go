@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"runtime/debug"
+	"syscall"
 	"time"
 
 	"github.com/iaintsurya/kernmirror/internal/compare"
@@ -76,7 +78,10 @@ func compareCmd() *cobra.Command {
 				fmt.Fprintf(os.Stderr, "Booting VMs...\n")
 			}
 
-			r, err := compare.Run(context.Background(), compare.Options{
+			// the VMs run in their own process groups, so Ctrl-C has to be passed on
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			r, err := compare.Run(ctx, compare.Options{
 				KernelA:       kernelA,
 				KernelB:       kernelB,
 				Workload:      workload,

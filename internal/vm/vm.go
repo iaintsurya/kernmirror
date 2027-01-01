@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"time"
 )
 
@@ -49,6 +50,10 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 	)
 
 	cmd := exec.CommandContext(ctx, "vng", "--run", absKernel, "--exec", script)
+	// vng starts QEMU as a child, so stop the whole process group or the VM outlives the timeout
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -65,6 +70,9 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 	if !finished {
 		if ctx.Err() == context.DeadlineExceeded {
 			return nil, fmt.Errorf("workload did not finish within %s", timeout)
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
 		return nil, fmt.Errorf("VM stopped before the workload finished (vng exit code %d)\nstderr: %s", exitCode, stderr.String())
 	}
