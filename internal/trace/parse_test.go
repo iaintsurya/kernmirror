@@ -145,3 +145,28 @@ func TestParsePaddedShortCall(t *testing.T) {
 		t.Errorf("events = %+v", events)
 	}
 }
+
+func TestParseNotesAreNotErrnos(t *testing.T) {
+	cases := []struct {
+		line  string
+		errno string
+	}{
+		{`1 poll([{fd=6, events=POLLIN}], 1, 10)    = 1 ([{fd=6, revents=POLLIN}])`, ""},
+		{`1 poll([{fd=6, events=POLLIN}], 1, 10)    = 0 (Timeout)`, ""},
+		{`1 pselect6(7, [6], NULL, NULL, NULL, NULL) = 1 (in [6])`, ""},
+		{`1 fcntl(6, F_GETFL)                       = 0x8002 (flags O_RDWR|O_LARGEFILE)`, ""},
+		{`1 close(9)                                = -1 EBADF (Bad file descriptor)`, "EBADF"},
+		{`1 read(0, 0x1, 1)                         = ? ERESTARTSYS (To be restarted if SA_RESTART is set)`, "ERESTARTSYS"},
+		// a number strace has no name for is still an error
+		{`1 close(3)                                = -1 (errno 600)`, "(errno 600)"},
+	}
+	for _, tc := range cases {
+		events, err := Parse(strings.NewReader(tc.line))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(events) != 1 || events[0].Errno != tc.errno {
+			t.Errorf("%s\n got %+v, want errno %q", tc.line, events, tc.errno)
+		}
+	}
+}
