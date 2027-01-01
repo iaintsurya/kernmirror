@@ -102,6 +102,11 @@ func Run(ctx context.Context, opts Options) (diff.DiffReport, error) {
 	}
 	al.Apply(&report)
 
+	// a workload that fails or crashes on one kernel only is a difference, even if its syscalls match
+	report.ExitCodeA = resA.result.ExitCode
+	report.ExitCodeB = resB.result.ExitCode
+	report.SetVerdict()
+
 	return report, nil
 }
 

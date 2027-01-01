@@ -17,6 +17,9 @@ func WriteJSON(w io.Writer, r diff.DiffReport) error {
 func WriteText(w io.Writer, r diff.DiffReport) {
 	fmt.Fprintf(w, "\n  Verdict:        %s\n", r.Verdict)
 	fmt.Fprintf(w, "  Syscalls:       %d (A) / %d (B)\n", r.TotalSyscallsA, r.TotalSyscallsB)
+	if r.ExitCodeA != r.ExitCodeB {
+		fmt.Fprintf(w, "  Exit codes:     %d (A) / %d (B)\n", r.ExitCodeA, r.ExitCodeB)
+	}
 	if r.Summary != "" {
 		fmt.Fprintf(w, "  Summary:        %s\n", r.Summary)
 	}

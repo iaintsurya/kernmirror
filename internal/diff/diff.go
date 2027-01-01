@@ -71,6 +71,8 @@ type DiffReport struct {
 	NoiseFiltered  int           `json:"noise_filtered"`
 	TotalSyscallsA int           `json:"total_syscalls_a"`
 	TotalSyscallsB int           `json:"total_syscalls_b"`
+	ExitCodeA      int           `json:"exit_code_a"`
+	ExitCodeB      int           `json:"exit_code_b"`
 }
 
 func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry) DiffReport {
@@ -257,27 +259,29 @@ func Compare(a, b []normalize.NormalizedEvent, dmesgA, dmesgB []trace.DmesgEntry
 		})
 	}
 
-	if len(report.SyscallDiffs) == 0 && len(report.DmesgDiffs) == 0 {
-		report.Verdict = "identical"
-	} else {
-		report.Verdict = "different"
-	}
+	report.SetVerdict()
+	return report
+}
 
+// SetVerdict works out the verdict and summary. Call it again after changing the report.
+func (r *DiffReport) SetVerdict() {
+	if len(r.SyscallDiffs) == 0 && len(r.DmesgDiffs) == 0 && r.ExitCodeA == r.ExitCodeB {
+		r.Verdict = "identical"
+		r.Summary = ""
+		return
+	}
+	r.Verdict = "different"
 	highCount := 0
-	lowCount := 0
-	for _, d := range report.SyscallDiffs {
+	for _, d := range r.SyscallDiffs {
 		if d.Severity == SeverityHigh {
 			highCount++
-		} else {
-			lowCount++
 		}
 	}
-	if len(report.SyscallDiffs) > 0 || len(report.DmesgDiffs) > 0 {
-		report.Summary = fmt.Sprintf("%d behavioral, %d structural, %d noise filtered, %d dmesg",
-			highCount, lowCount, report.NoiseFiltered, len(report.DmesgDiffs))
+	r.Summary = fmt.Sprintf("%d behavioral, %d structural, %d noise filtered, %d dmesg",
+		highCount, len(r.SyscallDiffs)-highCount, r.NoiseFiltered, len(r.DmesgDiffs))
+	if r.ExitCodeA != r.ExitCodeB {
+		r.Summary += ", exit codes differ"
 	}
-
-	return report
 }
 
 func hasContractDiff(extra normalize.NormalizedEvent, otherSide []normalize.NormalizedEvent, matchedCount int) bool {

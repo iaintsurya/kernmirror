@@ -170,3 +170,27 @@ func TestEmptyAllowlist(t *testing.T) {
 		t.Error("empty allowlist should not filter anything")
 	}
 }
+
+func TestLoadRejectsMistakes(t *testing.T) {
+	for _, tc := range []struct{ name, yaml string }{
+		{"misspelled syscall", "rules:\n  - sycall: getpid\n    action: ignore\n"},
+		{"missing syscall", "rules:\n  - action: ignore\n"},
+		{"misspelled field value", "rules:\n  - syscall: openat\n    field: retrun\n    action: ignore\n"},
+		{"unknown action", "rules:\n  - syscall: openat\n    action: skip\n"},
+		{"misspelled rules", "rule:\n  - syscall: openat\n    action: ignore\n"},
+	} {
+		path := filepath.Join(t.TempDir(), "allow.yaml")
+		os.WriteFile(path, []byte(tc.yaml), 0644)
+		if _, err := Load(path); err == nil {
+			t.Errorf("%s: no error", tc.name)
+		}
+	}
+}
+
+func TestLoadAcceptsAnEmptyFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "allow.yaml")
+	os.WriteFile(path, nil, 0644)
+	if al, err := Load(path); err != nil || len(al.Rules) != 0 {
+		t.Errorf("got %v, %v", al, err)
+	}
+}

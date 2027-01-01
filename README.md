@@ -158,6 +158,8 @@ rules:
     action: ignore
 ```
 
+`syscall` and `action` are required. `field` can be `return` or `errno`; without it, any difference in that syscall is ignored. A misspelled key or value is an error.
+
 ```bash
 kernmirror compare \
   --kernel-a ./vmlinuz-6.1.0 \
