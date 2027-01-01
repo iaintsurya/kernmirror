@@ -14,8 +14,8 @@ type DmesgEntry struct {
 	Message   string
 }
 
-// [    1.234567] some message
-var dmesgRe = regexp.MustCompile(`^\[\s*([0-9.]+)\]\s+(.*)$`)
+// [    1.234567] some message, or with CONFIG_PRINTK_CALLER: [    1.234567] [   T1] some message
+var dmesgRe = regexp.MustCompile(`^\[\s*([0-9.]+)\](?:\s*\[\s*[TC]\d+\])?\s+(.*)$`)
 
 // how serious kernel messages start, in upper case; anything else is info
 var levelPrefixes = []struct {

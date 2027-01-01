@@ -55,3 +55,22 @@ func TestClassifyLevelNoFalseMatch(t *testing.T) {
 		}
 	}
 }
+
+// kernels built with CONFIG_PRINTK_CALLER print the thread or CPU after the timestamp
+func TestParseDmesgWithCaller(t *testing.T) {
+	input := `[    0.100000] [      T1] WARNING: CPU: 0 PID: 1 at foo
+[    0.100000][    C0] WARNING: CPU: 0 PID: 1 at foo
+`
+	entries, err := ParseDmesg(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("got %d entries, want 2", len(entries))
+	}
+	for _, e := range entries {
+		if e.Level != "warn" || e.Message != "WARNING: CPU: 0 PID: 1 at foo" {
+			t.Errorf("got %+v", e)
+		}
+	}
+}
