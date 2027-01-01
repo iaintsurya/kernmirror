@@ -217,7 +217,7 @@ Prints the version string.
 
 ## Writing workloads
 
-A workload is any executable that exercises the kernel behavior you want to compare. Guidelines:
+A workload is any executable that exercises the kernel behavior you want to compare. A binary or a script with a `#!` line runs directly if it has the executable bit; any other file is run with `sh`. Guidelines:
 
 1. **Keep it focused.** Fewer syscalls = cleaner diff. A workload that does one thing well is better than one that does everything.
 

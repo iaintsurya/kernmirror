@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -40,13 +42,18 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 		return nil, fmt.Errorf("workload: %w", err)
 	}
 
+	launcher, err := launcherFor(absWorkload)
+	if err != nil {
+		return nil, fmt.Errorf("workload: %w", err)
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	// vng --run <kernel> boots the kernel; --exec <cmd> runs a command inside and exits
 	script := fmt.Sprintf(
-		`strace -f -e trace=all -o /tmp/trace.log -- sh %q; ec=$?; dmesg > /tmp/dmesg.log; cat /tmp/trace.log; echo '%s'; cat /tmp/dmesg.log; exit $ec`,
-		absWorkload, dmesgSeparator,
+		`strace -f -e trace=all -o /tmp/trace.log -- %s%s; ec=$?; dmesg > /tmp/dmesg.log; cat /tmp/trace.log; echo '%s'; cat /tmp/dmesg.log; exit $ec`,
+		launcher, shellQuote(absWorkload), dmesgSeparator,
 	)
 
 	cmd := exec.CommandContext(ctx, "vng", "--run", absKernel, "--exec", script)
@@ -82,6 +89,38 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 		DmesgData: dmesgData,
 		ExitCode:  exitCode,
 	}, nil
+}
+
+// shellQuote makes s one literal word for the shell in the VM, even with $ or quotes in it.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// launcherFor returns what to put before the workload path. Executables run directly,
+// so binaries work and a script gets the interpreter it names; the rest goes through sh.
+func launcherFor(workload string) (string, error) {
+	f, err := os.Open(workload)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.IsDir() {
+		return "", fmt.Errorf("%s is a directory", workload)
+	}
+	magic := make([]byte, 4)
+	n, err := io.ReadFull(f, magic)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return "", err
+	}
+	head := string(magic[:n])
+	if info.Mode()&0o111 != 0 && (strings.HasPrefix(head, "#!") || head == "\x7fELF") {
+		return "", nil
+	}
+	return "sh ", nil
 }
 
 // splitOutput separates the trace from dmesg. The separator is printed after the

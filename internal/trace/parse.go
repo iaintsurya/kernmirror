@@ -45,7 +45,8 @@ var exitRe = regexp.MustCompile(
 // greedy, so it splits at the last ") = "; strace pads short calls with extra spaces before "="
 var returnRe = regexp.MustCompile(`^(.*)\)\s+= (.*)$`)
 
-var errnoRe = regexp.MustCompile(`\s+(\w+)\s+\(.*\)$`)
+// strace also puts notes after the return value, such as "(Timeout)" or "(flags O_RDWR)"
+var errnoRe = regexp.MustCompile(`^\S+\s+(E[A-Z0-9]+\b|\(errno \d+\))`)
 
 type pending struct {
 	pid       int
@@ -148,12 +149,8 @@ func parseCompleted(pid int, ts float64, name, fullArgs string) (SyscallEvent, e
 	if len(parts) > 0 {
 		ret = parseReturn(parts[0])
 	}
-	if len(parts) > 1 {
-		if em := errnoRe.FindStringSubmatch(retPart); em != nil {
-			errno = em[1]
-		} else {
-			errno = parts[1]
-		}
+	if em := errnoRe.FindStringSubmatch(retPart); em != nil {
+		errno = em[1]
 	}
 
 	return SyscallEvent{
