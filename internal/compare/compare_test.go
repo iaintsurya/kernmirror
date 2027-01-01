@@ -68,3 +68,21 @@ func TestDifferentReturnsProduceDiff(t *testing.T) {
 		t.Errorf("type = %q, want contract_change", report.SyscallDiffs[0].Type)
 	}
 }
+
+func TestEmptyTracesAreRejected(t *testing.T) {
+	some := []trace.SyscallEvent{{PID: 1, Name: "close", Args: "3"}}
+	for _, tc := range []struct {
+		name    string
+		a, b    []trace.SyscallEvent
+		wantErr bool
+	}{
+		{"both ran", some, some, false},
+		{"A empty", nil, some, true},
+		{"B empty", some, nil, true},
+		{"both empty", nil, nil, true},
+	} {
+		if err := checkTraces(tc.a, tc.b); (err != nil) != tc.wantErr {
+			t.Errorf("%s: err = %v, want error: %v", tc.name, err, tc.wantErr)
+		}
+	}
+}

@@ -72,6 +72,10 @@ func Run(ctx context.Context, opts Options) (diff.DiffReport, error) {
 		return diff.DiffReport{}, fmt.Errorf("parse trace B: %w", err)
 	}
 
+	if err := checkTraces(eventsA, eventsB); err != nil {
+		return diff.DiffReport{}, err
+	}
+
 	// parse dmesg
 	dmesgA, err := trace.ParseDmesg(bytes.NewReader(resA.result.DmesgData))
 	if err != nil {
@@ -99,4 +103,16 @@ func Run(ctx context.Context, opts Options) (diff.DiffReport, error) {
 	al.Apply(&report)
 
 	return report, nil
+}
+
+// checkTraces rejects empty traces: two workloads that never ran would compare as identical.
+func checkTraces(a, b []trace.SyscallEvent) error {
+	var errs []error
+	if len(a) == 0 {
+		errs = append(errs, errors.New("kernel A: empty trace, the workload did not run"))
+	}
+	if len(b) == 0 {
+		errs = append(errs, errors.New("kernel B: empty trace, the workload did not run"))
+	}
+	return errors.Join(errs...)
 }
