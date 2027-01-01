@@ -206,3 +206,15 @@ func TestEmptyReportHasEmptySlicesNotNil(t *testing.T) {
 		t.Error("DmesgDiffs should be [] not nil")
 	}
 }
+
+func TestDifferentExitCodesAreADifference(t *testing.T) {
+	r := Compare(nil, nil, nil, nil)
+	if r.Verdict != "identical" {
+		t.Fatalf("verdict = %q before, want identical", r.Verdict)
+	}
+	r.ExitCodeB = 139
+	r.SetVerdict()
+	if r.Verdict != "different" || r.Summary == "" {
+		t.Errorf("verdict = %q, summary = %q", r.Verdict, r.Summary)
+	}
+}

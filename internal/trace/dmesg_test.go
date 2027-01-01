@@ -35,6 +35,18 @@ func TestClassifyLevelNoFalseMatch(t *testing.T) {
 		{"ACPI: Added _OSI(Linux-Dell-Video)", "info"},
 		{"WARNING: something bad", "warn"},
 		{"BUG: unable to handle page fault", "error"},
+		{"Call Trace:", "error"},
+		{"Oops: 0002 [#1] SMP NOPTI", "error"},
+		{"Internal error: Oops: 0000000096000004 [#1] SMP", "error"},
+		{"general protection fault: 0000 [#1] SMP", "error"},
+		{"kernel BUG at mm/slub.c:123!", "error"},
+		{"Kernel panic - not syncing: Fatal exception", "error"},
+		{"UBSAN: array-index-out-of-bounds in net/core/filter.c:12:3", "error"},
+		{"watchdog: BUG: soft lockup - CPU#0 stuck for 22s!", "error"},
+		{"INFO: task sh:123 blocked for more than 120 seconds.", "error"},
+		{"rcu: INFO: rcu_preempt self-detected stall on CPU", "error"},
+		{"rcu: Hierarchical RCU implementation.", "info"},
+		{"watchdog: Delayed init of the lockup detector failed", "info"},
 	}
 	for _, tc := range cases {
 		got := classifyLevel(tc.msg)

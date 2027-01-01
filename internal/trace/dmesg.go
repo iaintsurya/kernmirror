@@ -17,7 +17,7 @@ type DmesgEntry struct {
 // [    1.234567] some message
 var dmesgRe = regexp.MustCompile(`^\[\s*([0-9.]+)\]\s+(.*)$`)
 
-// kernel log levels in dmesg
+// how serious kernel messages start, in upper case; anything else is info
 var levelPrefixes = []struct {
 	prefix string
 	level  string
@@ -25,8 +25,17 @@ var levelPrefixes = []struct {
 	{"WARNING:", "warn"},
 	{"BUG:", "error"},
 	{"ERROR:", "error"},
-	{"Call Trace:", "error"},
-	{"INFO:", "info"},
+	{"CALL TRACE:", "error"},
+	{"OOPS:", "error"},
+	{"INTERNAL ERROR:", "error"}, // arm64
+	{"GENERAL PROTECTION FAULT", "error"},
+	{"UNABLE TO HANDLE KERNEL", "error"},
+	{"KERNEL BUG AT", "error"},
+	{"KERNEL PANIC", "error"},
+	{"UBSAN:", "error"},
+	{"WATCHDOG: BUG:", "error"},
+	{"INFO: TASK ", "error"}, // hung task
+	{"RCU: INFO:", "error"},  // CPU stall
 }
 
 func ParseDmesg(r io.Reader) ([]DmesgEntry, error) {
