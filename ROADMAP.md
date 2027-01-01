@@ -1,6 +1,6 @@
 # Roadmap
 
-## v0.1.4 — Current
+## v0.1.5 — Current
 
 ### Phase 1: Release and Validation Gate
 - [x] CLI with `compare`, `doctor`, `mcp`, `version` commands

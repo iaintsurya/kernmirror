@@ -52,8 +52,8 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 
 	// vng --run <kernel> boots the kernel; --exec <cmd> runs a command inside and exits
 	script := fmt.Sprintf(
-		`strace -f -e trace=all -o /tmp/trace.log -- %s%q; ec=$?; dmesg > /tmp/dmesg.log; cat /tmp/trace.log; echo '%s'; cat /tmp/dmesg.log; exit $ec`,
-		launcher, absWorkload, dmesgSeparator,
+		`strace -f -e trace=all -o /tmp/trace.log -- %s%s; ec=$?; dmesg > /tmp/dmesg.log; cat /tmp/trace.log; echo '%s'; cat /tmp/dmesg.log; exit $ec`,
+		launcher, shellQuote(absWorkload), dmesgSeparator,
 	)
 
 	cmd := exec.CommandContext(ctx, "vng", "--run", absKernel, "--exec", script)
@@ -89,6 +89,11 @@ func Boot(ctx context.Context, kernelPath, workloadPath string, timeout time.Dur
 		DmesgData: dmesgData,
 		ExitCode:  exitCode,
 	}, nil
+}
+
+// shellQuote makes s one literal word for the shell in the VM, even with $ or quotes in it.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // launcherFor returns what to put before the workload path. Executables run directly,
