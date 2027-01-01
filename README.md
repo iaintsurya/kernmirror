@@ -16,24 +16,32 @@ A kernel patch can change runtime behavior without crashing anything. A syscall 
 
 **kernmirror** is a differential testing oracle that catches them. It boots two Linux kernels side by side, runs the same workload against both, and produces a structured behavioral diff.
 
+A real run on the same machine, with Arch's LTS kernel against a newer one and [`examples/net-sock.sh`](examples/net-sock.sh) as the workload. The same netlink requests get replies of different sizes:
+
 ```
-$ kernmirror compare --kernel-a vmlinuz-6.1 --kernel-b vmlinuz-6.2 --workload probe.sh
+$ kernmirror compare --kernel-a vmlinuz-6.18.66 --kernel-b vmlinuz-7.3.6 --workload net-sock.sh
 
   Verdict:        different
-  Syscalls:       847 (A) / 849 (B)
-  Summary:        1 behavioral, 1 structural, 12 noise filtered, 1 dmesg
+  Syscalls:       741 (A) / 741 (B)
+  Summary:        3 behavioral, 2 structural, 125 noise filtered, 0 dmesg
+  Noise filtered: 125
 
-  Behavioral changes (1):
-    CONTRACT  openat(AT_FDCWD, "/proc/sys/vm/compact_unevictable")
-              A returned 3
-              B returned -1 ENOENT
+  Behavioral changes (3):
+    CONTRACT  recvmsg(<fd>, <struct>, msg_namelen=12, msg_iov=[<struct>,...)
+              A returned 1120
+              B returned 816
+    CONTRACT  recvmsg(<fd>, <struct>, msg_namelen=12, msg_iov=[<struct>]...)
+              A returned 1120
+              B returned 40
+    CONTRACT  recvmsg(<fd>, <struct>, msg_namelen=12, msg_iov=[<struct>]...)
+              A returned 1120
+              B returned 816
 
-  Structural differences (1):
-    ADDED     newfstatat(AT_FDCWD, "/proc/pressure/irq")
-              in B only, returned 0
-
-  Dmesg differences (1):
-    b_only         [warn] x86/split lock detection: #AC: crashing the kernel...
+  Structural differences (2):
+    MISSING   recvmsg(<fd>, <struct>, msg_namelen=12, msg_iov=[<struct>,...)
+              in A only, returned 1120
+    ADDED     recvmsg(<fd>, <struct>, msg_namelen=12, msg_iov=[<struct>,...)
+              in B only, returned 40
 ```
 
 <br>
@@ -118,27 +126,75 @@ kernmirror compare \
 <details>
 <summary><b>Example JSON output</b></summary>
 
+The same comparison as the example at the top, with `--format json`:
+
 ```json
 {
   "verdict": "different",
-  "summary": "1 behavioral, 0 structural, 12 noise filtered, 0 dmesg",
+  "summary": "3 behavioral, 2 structural, 125 noise filtered, 0 dmesg",
   "syscall_differences": [
     {
       "type": "contract_change",
       "severity": "high",
-      "syscall": "openat",
-      "args": "AT_FDCWD, \"/proc/sys/vm/compact_unevictable_allowed\", O_RDONLY",
-      "return_a": 3,
-      "return_b": -1,
+      "syscall": "recvmsg",
+      "args": "\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e, \"\u003cbuf\u003e\"], iov_len=32768}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0",
+      "return_a": 1120,
+      "return_b": 816,
       "errno_a": "",
-      "errno_b": "ENOENT",
-      "op_key": "openat(AT_FDCWD, \"/proc/sys/vm/compact_unevictable_allowed\", O_RDONLY)"
+      "errno_b": "",
+      "op_key": "recvmsg(\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e, \"\u003cbuf\u003e\"], iov_len=32768}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0)"
+    },
+    {
+      "type": "contract_change",
+      "severity": "high",
+      "syscall": "recvmsg",
+      "args": "\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e], msg_iovlen=1, msg_controllen=0, msg_flags=MSG_TRUNC}, MSG_PEEK|MSG_TRUNC",
+      "return_a": 1120,
+      "return_b": 40,
+      "errno_a": "",
+      "errno_b": "",
+      "op_key": "recvmsg(\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e], msg_iovlen=1, msg_controllen=0, msg_flags=MSG_TRUNC}, MSG_PEEK|MSG_TRUNC)"
+    },
+    {
+      "type": "contract_change",
+      "severity": "high",
+      "syscall": "recvmsg",
+      "args": "\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e], msg_iovlen=1, msg_controllen=0, msg_flags=MSG_TRUNC}, MSG_PEEK|MSG_TRUNC",
+      "return_a": 1120,
+      "return_b": 816,
+      "errno_a": "",
+      "errno_b": "",
+      "op_key": "recvmsg(\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e], msg_iovlen=1, msg_controllen=0, msg_flags=MSG_TRUNC}, MSG_PEEK|MSG_TRUNC)"
+    },
+    {
+      "type": "missing_operation",
+      "severity": "low",
+      "syscall": "recvmsg",
+      "args": "\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e, \"\u003cbuf\u003e\"], iov_len=32768}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0",
+      "return_a": 1120,
+      "return_b": 0,
+      "errno_a": "",
+      "errno_b": "",
+      "op_key": "recvmsg(\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e, \"\u003cbuf\u003e\"], iov_len=32768}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0)"
+    },
+    {
+      "type": "added_operation",
+      "severity": "low",
+      "syscall": "recvmsg",
+      "args": "\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e, \"\u003cdata\u003e\"], iov_len=32768}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0",
+      "return_a": 0,
+      "return_b": 40,
+      "errno_a": "",
+      "errno_b": "",
+      "op_key": "recvmsg(\u003cfd\u003e, \u003cstruct\u003e, msg_namelen=12, msg_iov=[\u003cstruct\u003e, \"\u003cdata\u003e\"], iov_len=32768}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0)"
     }
   ],
   "dmesg_differences": [],
-  "noise_filtered": 12,
-  "total_syscalls_a": 847,
-  "total_syscalls_b": 849
+  "noise_filtered": 125,
+  "total_syscalls_a": 741,
+  "total_syscalls_b": 741,
+  "exit_code_a": 0,
+  "exit_code_b": 0
 }
 ```
 
