@@ -136,7 +136,7 @@ func doctorCmd() *cobra.Command {
 				name string
 				fn   func() (*checkResult, error)
 			}{
-				{"KVM", checkKVM},
+				{"KVM", func() (*checkResult, error) { return checkKVM("/dev/kvm") }},
 				{"QEMU", checkBinaryVersion("qemu-system-x86_64", "--version", "sudo pacman -S qemu-full")},
 				{"virtme-ng (vng)", checkBinaryVersion("vng", "--version", "pipx install virtme-ng")},
 				{"strace", checkBinaryVersion("strace", "-V", "sudo pacman -S strace")},
@@ -168,14 +168,19 @@ type checkResult struct {
 	detail string
 }
 
-func checkKVM() (*checkResult, error) {
-	info, err := os.Stat("/dev/kvm")
-	if err != nil {
+func checkKVM(path string) (*checkResult, error) {
+	// open it the way QEMU does: mode bits alone miss access through the kvm group or an ACL
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if os.IsNotExist(err) {
 		return nil, fmt.Errorf("/dev/kvm not found — enable KVM in BIOS and load kvm module")
 	}
-	if info.Mode()&0o006 == 0 {
+	if os.IsPermission(err) {
 		return nil, fmt.Errorf("/dev/kvm exists but is not user-accessible — add yourself to the kvm group: sudo usermod -aG kvm $USER")
 	}
+	if err != nil {
+		return nil, err
+	}
+	f.Close()
 	return &checkResult{detail: "/dev/kvm accessible"}, nil
 }
 
